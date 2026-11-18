@@ -14,7 +14,7 @@ address bar clutter — your web apps behave like native desktop programs.
 ## Features
 
 - **One tray icon per URL** — each page gets its own icon and menu; left-click toggles the window, hovering shows page name and URL for as long as the pointer stays on the icon (as a tooltip, or as an own hover note on XEmbed trays like Cinnamon's — not a desktop notification, so nothing lands in the notification history).
-- **Sharp favicons everywhere** — tray and window icons use the site's favicon, cached per host: the native ICO sizes for small icons, the page's own hi-res icons (SVG, `<link rel="icon" sizes>`, apple-touch-icon, web app manifest) for HiDPI panels, Google's favicon service as fallback.
+- **Sharp favicons everywhere** — tray and window icons use the site's favicon, cached per host: the native ICO sizes for small icons, the page's own hi-res icons (SVG, `<link rel="icon" sizes>`, apple-touch-icon, web app manifest) for HiDPI panels, Google's favicon service as fallback. Reload the page (`F5` / `Ctrl+R`) and the tray icon follows the site's current icon.
 - **Custom tray icon per URL** (optional) — pick your own image (PNG, SVG, ICO, …) in the URL editor (*Configure URLs…* → *Add* / *Edit*) instead of the site favicon.
 - **Custom title per URL** (optional) — the URL editor's *Title* field names the page in the tray tooltip / hover note (before the URL) and the window title; the page's own title stays appended to the window title.
 - **Persistent sessions** — cookies and profile data live on disk, so logins survive restarts.
@@ -111,7 +111,7 @@ ruff check src         # lint
 | `Ctrl + +`      | Zoom in          |
 | `Ctrl + -`      | Zoom out         |
 | `Ctrl + 0`      | Reset zoom       |
-| `F5` / `Ctrl+R` | Reload page      |
+| `F5` / `Ctrl+R` | Reload page + tray icon |
 | `Ctrl + W`      | Hide window      |
 
 The shortcuts are also listed in **About → WebTray**.

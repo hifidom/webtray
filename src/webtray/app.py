@@ -156,18 +156,23 @@ def standard_key(name, fallback):
     return QKeySequence(key) if key is not None else QKeySequence(fallback)
 
 
-def setup_shortcuts(view):
+def setup_shortcuts(view, on_refresh=None):
     """Zoom and window shortcuts (shown in the About dialog)."""
 
     def zoom_by(factor):
         view.setZoomFactor(min(max(view.zoomFactor() * factor, 0.25), 5.0))
 
+    def do_refresh():
+        view.reload()
+        if on_refresh is not None:
+            on_refresh()
+
     shortcuts = [
         (standard_key("ZoomIn", "Ctrl++"), lambda: zoom_by(1.1)),
         (standard_key("ZoomOut", "Ctrl+-"), lambda: zoom_by(1 / 1.1)),
         (standard_key("ZoomReset", "Ctrl+0"), lambda: view.setZoomFactor(1.0)),
-        (standard_key("Refresh", "F5"), lambda: view.reload()),
-        (QKeySequence("Ctrl+R"), lambda: view.reload()),
+        (standard_key("Refresh", "F5"), do_refresh),
+        (QKeySequence("Ctrl+R"), do_refresh),
         (QKeySequence("Ctrl+W"), view.hide),
         (QKeySequence("Ctrl+F4"), view.hide),
     ]
@@ -365,7 +370,7 @@ class WebTray:
 
         view.titleChanged.connect(on_title)
 
-        setup_shortcuts(view)
+        setup_shortcuts(view, lambda: self.refresh_favicon(view.current_url))
         return view
 
     def _probe_engine(self):
@@ -557,6 +562,26 @@ class WebTray:
                 return
         favicons.fetch(url, self.nam, self.cache_dir,
                        lambda icon, tray=tray: self.apply_tray_icon(tray, icon))
+
+    def refresh_favicon(self, url):
+        """Page refresh (F5 / Ctrl+R): the user asked for the page's
+        current state — refetch its icons (force: a smaller new declared
+        icon replaces the cached one) and update the tray. A custom icon
+        file stays untouched."""
+        if not url or url not in self.url_trays:
+            return
+        if self.custom_icon_path(url):
+            return
+        favicons.fetch(url, self.nam, self.cache_dir,
+                       lambda icon, u=url: self._apply_favicon(u, icon),
+                       force=True)
+
+    def _apply_favicon(self, url, icon):
+        """Look the tray up by URL: rebuilds during the fetch give the
+        (new) tray of this URL the fresh icon; gone URLs drop the result."""
+        tray = self.url_trays.get(url)
+        if tray is not None:
+            self.apply_tray_icon(tray, icon)
 
     def custom_title(self, url):
         """User's display title for this URL ('' = the page's own title)."""

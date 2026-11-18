@@ -222,12 +222,16 @@ def _image_format(data):
     return bytes(QImageReader(buf).format()).decode().lower()
 
 
-def fetch(url_str, nam, cache_dir, on_ready):
+def fetch(url_str, nam, cache_dir, on_ready, force=False):
     """Fetch every icon source of the page's host (see module docstring).
 
     Calls on_ready(icon) right away with what the cache holds and again
     whenever new material arrives, so the tray icon sharpens as soon as
     better formats are found.
+
+    force=True (the user reloaded the page) also replaces a cached
+    .best.png with a smaller newly declared icon; by default a smaller
+    raster never displaces a larger cached one.
     """
     host = QUrl(url_str).host()
     if not host:
@@ -302,8 +306,9 @@ def fetch(url_str, nam, cache_dir, on_ready):
             img = QImage()
             if data and img.loadFromData(data) and not img.isNull():
                 # keep it only when it beats what the cache already has
+                # (a page reload (force) takes the new icon either way)
                 old = QImage(path(".best.png"))
-                if old.isNull() or max(img.width(), img.height()) >= old.width():
+                if force or old.isNull() or max(img.width(), img.height()) >= old.width():
                     os.makedirs(cache_dir, exist_ok=True)
                     _square(img).save(path(".best.png"))
                     deliver()

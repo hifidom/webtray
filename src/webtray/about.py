@@ -31,7 +31,7 @@ SHORTCUTS = [
     ("Ctrl + +", "Zoom in"),
     ("Ctrl + -", "Zoom out"),
     ("Ctrl + 0", "Reset zoom"),
-    ("F5 / Ctrl + R", "Reload page"),
+    ("F5 / Ctrl + R", "Reload page and tray icon"),
     ("Ctrl + W", "Hide window"),
 ]
 
