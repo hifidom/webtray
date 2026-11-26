@@ -177,6 +177,34 @@ def x11_skip_taskbar(widget):
         pass                      # a decoration detail — never fatal
 
 
+def x11_icon_name(widget, name):
+    """Per-window icon of the XApp protocol (Cinnamon's window-list).
+
+    Cinnamon 6.4 does not read Qt's _NET_WM_ICON for the window list:
+    the applet renders meta_window_get_icon_name, which muffin feeds
+    from the live UTF8_STRING property _NET_WM_XAPP_ICON_NAME — an
+    absolute icon-file path (the applet checks g_path_is_absolute) or
+    a themed icon name. muffin only reacts to PropertyNotify and the
+    applet only reloads on an actual value change, so the property is
+    deleted and re-set: a plain re-set of the same string notifies with
+    no change, which leaves a window mapped without the property (the
+    startup window) stuck at the app icon. Like x11_skip_taskbar:
+    X11-only, never fatal."""
+    d = x11_display()
+    if d is None:
+        return
+    try:
+        win = d.create_resource_object("window", int(widget.winId()))
+        atom = d.intern_atom("_NET_WM_XAPP_ICON_NAME", False)
+        win.delete_property(atom)
+        if name:
+            win.change_property(atom, d.intern_atom("UTF8_STRING", False), 8,
+                                list(name.encode("utf-8")))
+        d.flush()
+    except Exception:
+        pass                      # a decoration detail — never fatal
+
+
 def window_flags(on_top):
     """The title bar: movable, resizable, close and maximize buttons —
     no minimize — and no taskbar entry of its own.
@@ -205,6 +233,7 @@ class TrayView(QWebEngineView):
         super().__init__(parent)
         self._store = store
         self.current_url = ""
+        self._xapp_icon_name = ""   # XApp icon path, re-applied on rebuilds
         self.setWindowFlags(window_flags(store.on_top()))
 
     def set_on_top(self, on_top):
@@ -213,7 +242,8 @@ class TrayView(QWebEngineView):
         Changing window flags hides the window on Qt, so it is shown
         again at its place — maximized stays maximized. The show and
         the flag change make Qt rewrite _NET_WM_STATE, so the panel
-        skip has to be re-applied after it."""
+        skip has to be re-applied after it — and a re-created window
+        lost its XApp icon property too."""
         was_visible = self.isVisible()
         maximized = self.isMaximized()
         self.setWindowFlags(window_flags(on_top))
@@ -225,6 +255,7 @@ class TrayView(QWebEngineView):
             self.raise_()
             self.activateWindow()
             x11_skip_taskbar(self)
+            x11_icon_name(self, self._xapp_icon_name)
 
     def remember_geometry(self):
         """Store window size/position and zoom — globally and per URL.
@@ -399,11 +430,12 @@ class WebTray:
         self.tray_painter = TrayPixelPainter(app, self.base_icon)
 
         self.profile = self._make_profile()
+        self._win_icon_source = None   # window icon set by: "custom" / "fetched" / page
         self.view = self._make_view()
         self.nam = QNetworkAccessManager(app)
 
         urls = self.get_urls()
-        self.view.setWindowTitle(urls[0] if urls else APP_TITLE)
+        self.view.setWindowTitle(APP_TITLE)   # until a page's title arrives
 
         self._probe_engine()
         self._make_main_tray()
@@ -439,8 +471,10 @@ class WebTray:
         page = Page(self.profile, view)
         view.setPage(page)
 
-        # window icon = favicon of the loaded page
-        page.iconChanged.connect(lambda ic: view.setWindowIcon(ic) if not ic.isNull() else None)
+        # window icon = the loaded page's own favicon, only as the
+        # fallback: apply_window_icon replaces it with the cached,
+        # multi-size icon of the URL (the page icon is a single 16 px)
+        page.iconChanged.connect(self.on_page_icon)
 
         # survive renderer crashes: reload the page instead of a white window
         def on_render_terminated(status, _exit_code):
@@ -454,15 +488,18 @@ class WebTray:
         if not settings_store.apply_geometry(view, self.store.geometry_for()):
             self.default_geometry(view)
         x11_skip_taskbar(view)       # showMaximized above may have mapped it
+        x11_icon_name(view, view._xapp_icon_name)
 
-        # window title and the tray tooltip of the current URL = page title
-        # (a custom per-URL title goes in front, and the tooltip always
-        # ends with the URL, so hovering shows which page opens)
+        # window title and the tray tooltip of the current URL follow the
+        # page title: a URL with a custom title shows only that (its own
+        # name is stable, the page's changes), without one shows the
+        # page's title. The tooltip always ends with the URL, so hovering
+        # shows which page opens
         def on_title(title):
             if not title:
                 return
             url = view.current_url
-            view.setWindowTitle(self.combined_title(url, title))
+            view.setWindowTitle(self.custom_title(url) or title)
             tray = self.url_trays.get(url)
             if tray is not None:
                 tray.setToolTip(self.tray_tooltip(url, title))
@@ -542,6 +579,8 @@ class WebTray:
             self.set_urls(new)
             self.rebuild_url_trays()
             self.refresh_window_title()
+            if self.view.current_url:
+                self.apply_window_icon(self.view.current_url)
 
     # ---------- window control ----------
 
@@ -566,12 +605,19 @@ class WebTray:
         self.view.current_url = url
         self.apply_geometry(url)
         self.apply_zoom(url)
-        self.view.setWindowTitle(self.custom_title(url) or url)  # until the page's own title arrives
+        self.view.setWindowTitle(self.custom_title(url) or APP_TITLE)  # stable name / "WebTray" until the page's title arrives
+        self.apply_window_icon(url)     # tray-quality icon for title bar/taskbar
         self.view.load(QUrl(url))
         self.view.show()
         self.view.raise_()
         self.view.activateWindow()
         x11_skip_taskbar(self.view)  # Qt's map rewrote _NET_WM_STATE
+        x11_icon_name(self.view, self.view._xapp_icon_name)
+        # right after show() muffin may not manage the window yet (its
+        # PropertyNotify selection is not up), so re-apply once the
+        # event loop has processed the map
+        QTimer.singleShot(300, lambda: x11_icon_name(self.view,
+                                                     self.view._xapp_icon_name))
 
     def toggle_url(self, url):
         if self.view.isVisible() and self.view.current_url == url:
@@ -690,8 +736,12 @@ class WebTray:
             return
         if self.custom_icon_path(url):
             return
+        # one fetch feeds both consumers: the tray and the window icon
+        # (the force-refill of the cache delivers to both)
+        self._win_icon_source = None
         favicons.fetch(url, self.nam, self.cache_dir,
-                       lambda icon, u=url: self._apply_favicon(u, icon),
+                       lambda icon, u=url: (self._apply_favicon(u, icon),
+                                            self._apply_window_favicon(u, icon)),
                        force=True)
 
     def _apply_favicon(self, url, icon):
@@ -700,6 +750,95 @@ class WebTray:
         tray = self.url_trays.get(url)
         if tray is not None:
             self.apply_tray_icon(tray, icon)
+
+    def apply_window_icon(self, url):
+        """Window (and title bar / taskbar) icon = the tray icon's source:
+        the custom file if set, else the cached favicon — the same
+        multi-size QIcon as the window icon's _NET_WM_ICON (QtWebEngine's
+        page icon is a single 16 px) and the file path for Cinnamon's
+        XApp window icon (see x11_icon_name).
+
+        Resets the icon source; a plain fetch (no force) sharpens the
+        icon as the cache fills, exactly like the tray's."""
+        self._win_icon_source = None
+        if not url:
+            return
+        path = self.custom_icon_path(url)
+        if path:
+            icon = QIcon(path)
+            if not icon.isNull():
+                self.view.setWindowIcon(icon)
+                self._win_icon_source = "custom"
+                self.set_xapp_icon(self.window_icon_file(icon, path))
+                return
+        favicons.fetch(url, self.nam, self.cache_dir,
+                       lambda icon, u=url: self._apply_window_favicon(u, icon))
+
+    def _apply_window_favicon(self, url, icon):
+        """Cached favicon for the window of its current page; from now on
+        the page's own small icon (iconChanged) must not shrink it back."""
+        if self.view.current_url == url and not icon.isNull():
+            self.view.setWindowIcon(icon)
+            self._win_icon_source = "fetched"
+            self.set_xapp_icon(self.window_icon_file(icon, self.favicon_file(url)))
+
+    def on_page_icon(self, icon):
+        """The page's own favicon (iconChanged) for the window — a
+        fallback only: the custom file and the cached favicon are larger
+        and win over it, and once one of them is in, iconChanged yields."""
+        if icon.isNull() or self._win_icon_source:
+            return
+        self.view.setWindowIcon(icon)
+        self.set_xapp_icon(self.window_icon_file(icon))
+
+    def set_xapp_icon(self, path):
+        """Remember the path and push it to the panel (X11 only): the
+        window-list of Cinnamon renders this file, the _NET_WM_ICON
+        above covers the other panels."""
+        self.view._xapp_icon_name = path
+        x11_icon_name(self.view, path)
+
+    def favicon_file(self, url):
+        """The cache file behind a host's icon, largest raster first —
+        Cinnamon renders an absolute path as a file icon (svg included)."""
+        host = QUrl(url).host()
+        for suffix in (".best.png", ".png", ".site.png", ".ico", ".svg"):
+            path = os.path.join(self.cache_dir, host + suffix)
+            if os.path.isfile(path):
+                return path
+        return ""
+
+    def window_icon_file(self, icon, source=""):
+        """The QIcon as a PNG path for the XApp protocol (x11_icon_name):
+        Cinnamon's window-list renders SVG/ICO file paths unreliably
+        (measured: an SVG path leaves the app icon showing) and caches
+        file icons by path, so every icon is rendered at 96 px (the
+        size a 2x panel asks for) and named xapp-<host>-<token>.png —
+        token is the source file's mtime, so a refreshed icon is a new
+        path the panel loads fresh; the host's stale renders are dropped."""
+        host = QUrl(self.view.current_url).host() or "page"
+        try:
+            token = str(int(os.path.getmtime(source))) if source else "0"
+        except OSError:
+            token = "0"
+        path = os.path.join(self.cache_dir, f"xapp-{host}-{token}.png")
+        if os.path.isfile(path):
+            return path
+        try:
+            os.makedirs(self.cache_dir, exist_ok=True)
+            pm = icon.pixmap(QSize(96, 96))
+            if pm.isNull():
+                return ""
+            pm.save(path)
+            for old in os.listdir(self.cache_dir):
+                if old.startswith(f"xapp-{host}-") and old != os.path.basename(path):
+                    try:
+                        os.remove(os.path.join(self.cache_dir, old))
+                    except OSError:
+                        pass
+        except Exception:
+            return ""
+        return path
 
     def custom_title(self, url):
         """User's display title for this URL ('' = the page's own title)."""
@@ -712,19 +851,13 @@ class WebTray:
         name = self.custom_title(url) or page_title
         return f"{name} — {url}" if name else url
 
-    def combined_title(self, url, page_title):
-        """Window title: the custom title first, the page's title appended."""
-        custom = self.custom_title(url)
-        if custom:
-            return f"{custom} — {page_title}" if page_title else custom
-        return page_title or url
-
     def refresh_window_title(self):
         """Window title after a configuration change: the current page's
-        custom title (if any) in front of the page's own title."""
+        custom title if set, else the page's own title."""
         url = self.view.current_url
         if url:
-            self.view.setWindowTitle(self.combined_title(url, self.view.title()))
+            self.view.setWindowTitle(self.custom_title(url)
+                                     or self.view.title() or APP_TITLE)
 
     def all_urls(self):
         """Configured URLs + drop-in URL files (configured wins on duplicates;
@@ -1380,7 +1513,9 @@ def main():
         return 0
 
     app.setApplicationName(APP_NAME)
-    app.setApplicationDisplayName(APP_TITLE)
+    # no applicationDisplayName on purpose: Qt appends " — <display name>"
+    # to every top-level window title, and the window title is meant to
+    # show exactly "WebTray", the page's title, or the URL's custom title
     if app.platformName().startswith("wayland"):
         # Wayland: the desktop file name is the app ID, used by the portal and
         # for the panel icon; on X11 the platform plugin registers the ID

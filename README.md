@@ -15,13 +15,13 @@ address bar clutter — your web apps behave like native desktop programs.
 
 - **One tray icon per URL** — each page gets its own icon and menu; left-click toggles the window, hovering shows page name and URL for as long as the pointer stays on the icon (as a tooltip, or as an own hover note on XEmbed trays like Cinnamon's — not a desktop notification, so nothing lands in the notification history).
 - **Sharp favicons everywhere** — tray and window icons use the site's favicon, cached per host: the native ICO sizes for small icons, the page's own hi-res icons (SVG, `<link rel="icon" sizes>`, apple-touch-icon, web app manifest) for HiDPI panels, Google's favicon service as fallback. Reload the page (`F5` / `Ctrl+R`) and the tray icon follows the site's current icon.
-- **Custom tray icon per URL** (optional) — pick your own image (PNG, SVG, ICO, …) in the URL editor (*Configure URLs…* → *Add* / *Edit*) instead of the site favicon.
-- **Custom title per URL** (optional) — the URL editor's *Title* field names the page in the tray tooltip / hover note (before the URL) and the window title; the page's own title stays appended to the window title.
+- **Custom icon per URL** (optional) — pick your own image (PNG, SVG, ICO, …) in the URL editor (*Configure URLs…* → *Add* / *Edit*) instead of the site favicon; it is used for the tray icon and the window icon (title bar and, where the panel lists the window, its taskbar entry).
+- **Custom title per URL** (optional) — the URL editor's *Title* field names the page in the tray tooltip / hover note (before the URL) and shows alone as the window title (the page's own title is not appended).
 - **Persistent sessions** — cookies and profile data live on disk, so logins survive restarts.
 - **Per-URL window state** — size, position and zoom are remembered globally and per page.
-- **Window buttons** — the title bar has close and maximize (no minimize); the window stays out of the panel's window list.
+- **Window buttons** — the title bar has close and maximize (no minimize); the window asks the panel via EWMH (`_NET_WM_STATE_SKIP_TASKBAR`) to keep it out of the window list — most panels honour that, Cinnamon's window list lists the window and shows the URL's icon in it.
 - **Keep window on top** (optional) — toggle the shared window above the other windows from every tray icon's menu; the choice is stored.
-- **Page title as window title**, favicon as window icon.
+- **Window title** — "WebTray" while a page loads, then the page's own title; the URL's icon (custom file, cached favicon) as window/taskbar icon.
 - **Crash-resilient** — a crashed renderer reloads the page automatically instead of leaving a white window.
 - **Keyboard shortcuts** — zoom, reload, hide; also documented in the About dialog.
 - **Configuration dialog** — add, edit, remove and reorder pages; each entry has its URL plus optional title and icon, and the `https://` scheme is added automatically.
