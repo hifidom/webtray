@@ -6,6 +6,7 @@
     {
       "version": 2,
       "autostart": true,
+      "on_top": false,
       "window": {"x": 955, "y": 172, "width": 1594, "height": 508,
                  "maximized": false, "zoom": 1.0},
       "sites": [
@@ -394,6 +395,11 @@ class Store:
         value = self.data.get("autostart")
         return value if isinstance(value, bool) else None
 
+    def on_top(self):
+        """Window above the others as stored, False when never set."""
+        value = self.data.get("on_top")
+        return value if isinstance(value, bool) else False
+
     # ---------- writers (each one saves the file) ----------
 
     def set_urls(self, urls):
@@ -410,6 +416,10 @@ class Store:
 
     def set_autostart(self, enable):
         self.data["autostart"] = bool(enable)
+        self.save()
+
+    def set_on_top(self, enable):
+        self.data["on_top"] = bool(enable)
         self.save()
 
     def set_title(self, url, title):

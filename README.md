@@ -19,6 +19,8 @@ address bar clutter — your web apps behave like native desktop programs.
 - **Custom title per URL** (optional) — the URL editor's *Title* field names the page in the tray tooltip / hover note (before the URL) and the window title; the page's own title stays appended to the window title.
 - **Persistent sessions** — cookies and profile data live on disk, so logins survive restarts.
 - **Per-URL window state** — size, position and zoom are remembered globally and per page.
+- **Window buttons** — the title bar has close and maximize (no minimize); the window stays out of the panel's window list.
+- **Keep window on top** (optional) — toggle the shared window above the other windows from every tray icon's menu; the choice is stored.
 - **Page title as window title**, favicon as window icon.
 - **Crash-resilient** — a crashed renderer reloads the page automatically instead of leaving a white window.
 - **Keyboard shortcuts** — zoom, reload, hide; also documented in the About dialog.
@@ -100,7 +102,8 @@ ruff check src         # lint
    the page, so the page's own title and its favicon are used. Each
    configured URL gets its own tray icon.
 3. **Open / hide:** left-click any tray icon to show or hide its window.
-   Right-click for the menu (*Configure URLs…*, *About WebTray*, *Quit*).
+   Right-click for the menu (*Configure URLs…*, *About WebTray*,
+   *Start on login*, *Keep window on top*, *Quit*).
 4. Closing the window (`Ctrl+W` or the ✕ button) only hides it — the app
    keeps running in the tray. *Quit* exits for good.
 
@@ -133,6 +136,7 @@ The shortcuts are also listed in **About → WebTray**.
 {
   "version": 2,
   "autostart": true,
+  "on_top": false,
   "window": {"x": 955, "y": 172, "width": 1594, "height": 508,
              "maximized": false, "zoom": 1.0},
   "sites": [
@@ -151,7 +155,8 @@ The shortcuts are also listed in **About → WebTray**.
 is part of the entry, so it is never stored twice. `window` is the shared
 browser window, and every entry may keep its own title, icon file, window
 rectangle and zoom — an URL without its own rectangle uses the `window`
-one. A field that is not needed is left out, so an empty *Title*/*Icon* in
+one. `on_top` keeps the shared window above the other windows (every tray
+menu toggles it). A field that is not needed is left out, so an empty *Title*/*Icon* in
 the configuration dialog simply removes the key, and an entry reduced to
 its URL is a configured page without its own data.
 Every write is atomic (temp file + rename), a file that cannot be parsed is

@@ -129,23 +129,113 @@ class Page(QWebEnginePage):
                   file=sys.stderr, flush=True)
 
 
-class TrayView(QWebEngineView):
-    """Browser window that remembers its geometry and zoom on close.
+_X11_DISPLAY = None           # False once opening failed (no X11, no xlib)
 
-    Qt.Tool gives normal window decoration (movable, resizable, close
-    button) without a separate taskbar entry of its own.
+
+def x11_display():
+    """One shared Xlib display, None where there is no X11 to talk to."""
+    global _X11_DISPLAY
+    if _X11_DISPLAY is None:
+        try:
+            from Xlib import display
+            _X11_DISPLAY = display.Display()
+        except Exception:
+            _X11_DISPLAY = False
+    return _X11_DISPLAY or None
+
+
+def x11_skip_taskbar(widget):
+    """Keep the window out of the panel's window list.
+
+    Qt does this with Qt.Tool, whose utility window type muffin refuses
+    to maximize — so the window stays a normal one (maximizable, with
+    its maximize button) and these EWMH properties ask the panel to
+    skip it. Both are live properties, the WM re-reads them on change.
+    Qt rewrites _NET_WM_STATE when it maps the window, so the call
+    belongs after show(). Without X11 (Wayland, Windows) there is
+    nothing to do: Qt.Tool's flags keep the window out of the list."""
+    d = x11_display()
+    if d is None:
+        return
+    try:
+        def atom(name):
+            return int(d.intern_atom(name, False))
+
+        win = d.create_resource_object("window", int(widget.winId()))
+        win.change_property(atom("_NET_WM_WINDOW_TYPE"), atom("ATOM"), 32,
+                            [atom("_NET_WM_WINDOW_TYPE_NORMAL")])
+        state = atom("_NET_WM_STATE")
+        data = win.get_full_property(state, atom("ATOM"))
+        values = [int(v) for v in (data.value if data else [])]
+        for skip in (atom("_NET_WM_STATE_SKIP_TASKBAR"),
+                     atom("_NET_WM_STATE_SKIP_PAGER")):
+            if skip not in values:
+                values.append(skip)
+        win.change_property(state, atom("ATOM"), 32, values)
+        d.flush()
+    except Exception:
+        pass                      # a decoration detail — never fatal
+
+
+def window_flags(on_top):
+    """The title bar: movable, resizable, close and maximize buttons —
+    no minimize — and no taskbar entry of its own.
+
+    The maximizable, taskbar-free combination needs a trade-off:
+    Qt.Tool keeps windows out of the taskbar by being a utility
+    window, and muffin does not maximize those. So on X11 the window
+    is a normal one that asks the panel via EWMH to skip it
+    (x11_skip_taskbar); elsewhere Qt.Tool does the skipping."""
+    flags = Qt.Window if x11_display() is not None else Qt.Tool
+    flags |= (Qt.CustomizeWindowHint | Qt.WindowTitleHint
+              | Qt.WindowCloseButtonHint | Qt.WindowMaximizeButtonHint)
+    if on_top:
+        flags |= Qt.WindowStaysOnTopHint
+    return flags
+
+
+class TrayView(QWebEngineView):
+    """Browser window that remembers its geometry and zoom on close and hide.
+
+    Its title bar (window_flags) has the close and the maximize button,
+    no minimize, and the window stays out of the panel's window list.
     """
 
     def __init__(self, store, parent=None):
         super().__init__(parent)
         self._store = store
         self.current_url = ""
-        self.setWindowFlags(Qt.Tool)
+        self.setWindowFlags(window_flags(store.on_top()))
 
-    def closeEvent(self, event):
-        # remember window size/position and zoom — globally and per URL
+    def set_on_top(self, on_top):
+        """Above the other windows, or not.
+
+        Changing window flags hides the window on Qt, so it is shown
+        again at its place — maximized stays maximized. The show and
+        the flag change make Qt rewrite _NET_WM_STATE, so the panel
+        skip has to be re-applied after it."""
+        was_visible = self.isVisible()
+        maximized = self.isMaximized()
+        self.setWindowFlags(window_flags(on_top))
+        if was_visible:
+            if maximized:
+                self.showMaximized()
+            else:
+                self.show()
+            self.raise_()
+            self.activateWindow()
+            x11_skip_taskbar(self)
+
+    def remember_geometry(self):
+        """Store window size/position and zoom — globally and per URL.
+
+        closeEvent does this on its own; callers that only hide() the
+        window must call it, hide() fires no closeEvent."""
         self._store.save_window(self, self.zoomFactor())
         self._store.save_site_window(self.current_url, self, self.zoomFactor())
+
+    def closeEvent(self, event):
+        self.remember_geometry()
         super().closeEvent(event)
 
 
@@ -154,6 +244,14 @@ def standard_key(name, fallback):
     the literal key text otherwise (PySide6 lacks ZoomReset/ZoomOriginal)."""
     key = getattr(QKeySequence.StandardKey, name, None)
     return QKeySequence(key) if key is not None else QKeySequence(fallback)
+
+
+def hide_window(view):
+    """Hide the window, remembering size/position and zoom first:
+    the tray and the window shortcuts hide() without closing, so
+    closeEvent — the only automatic saver — does not run."""
+    view.remember_geometry()
+    view.hide()
 
 
 def setup_shortcuts(view, on_refresh=None):
@@ -173,8 +271,8 @@ def setup_shortcuts(view, on_refresh=None):
         (standard_key("ZoomReset", "Ctrl+0"), lambda: view.setZoomFactor(1.0)),
         (standard_key("Refresh", "F5"), do_refresh),
         (QKeySequence("Ctrl+R"), do_refresh),
-        (QKeySequence("Ctrl+W"), view.hide),
-        (QKeySequence("Ctrl+F4"), view.hide),
+        (QKeySequence("Ctrl+W"), lambda: hide_window(view)),
+        (QKeySequence("Ctrl+F4"), lambda: hide_window(view)),
     ]
     for seq, handler in shortcuts:
         sc = QShortcut(seq, view)
@@ -355,6 +453,7 @@ class WebTray:
         # restore the last window size/position; first start: centered, one third of the desktop
         if not settings_store.apply_geometry(view, self.store.geometry_for()):
             self.default_geometry(view)
+        x11_skip_taskbar(view)       # showMaximized above may have mapped it
 
         # window title and the tray tooltip of the current URL = page title
         # (a custom per-URL title goes in front, and the tooltip always
@@ -402,6 +501,7 @@ class WebTray:
         menu.addAction(f"About {APP_TITLE}", self.show_about)
         menu.addSeparator()
         self._autostart_action(menu)
+        self._on_top_action(menu)
         menu.addAction("Quit", self.app.quit)
         self.main_tray.activated.connect(
             lambda reason, m=menu: self._tray_activated(reason, m, self.toggle_last))
@@ -412,7 +512,8 @@ class WebTray:
     @staticmethod
     def _tray_activated(reason, menu, on_trigger):
         """Left click runs the action; right click opens the context menu
-        below the panel (popup_menu: correct position on HiDPI, all Qt versions)."""
+        at the panel's inner edge (popup_menu: correct position on HiDPI,
+        all Qt versions, top and bottom panels)."""
         act = QSystemTrayIcon.ActivationReason
         if reason == act.Trigger:
             on_trigger()
@@ -470,10 +571,11 @@ class WebTray:
         self.view.show()
         self.view.raise_()
         self.view.activateWindow()
+        x11_skip_taskbar(self.view)  # Qt's map rewrote _NET_WM_STATE
 
     def toggle_url(self, url):
         if self.view.isVisible() and self.view.current_url == url:
-            self.view.hide()
+            hide_window(self.view)
         else:
             self.open_url(url)
 
@@ -481,7 +583,7 @@ class WebTray:
         """Show/hide the window; with no page open, show the first configured
         page — and with an empty configuration, open the configuration dialog."""
         if self.view.isVisible():
-            self.view.hide()
+            hide_window(self.view)
         elif self.view.current_url:
             self.open_url(self.view.current_url)
         else:
@@ -518,6 +620,21 @@ class WebTray:
         set_autostart(enable)
         self.store.set_autostart(enable)
 
+    def _on_top_action(self, menu):
+        """Checkable "Keep window on top" entry; every tray icon has one and
+        the state is refreshed when the menu opens — so the entries of the
+        other icons follow the one that was clicked."""
+        act = menu.addAction("Keep window on top")
+        act.setCheckable(True)
+        act.setChecked(self.store.on_top())
+        act.triggered.connect(lambda checked: self._set_on_top(checked))
+        menu.aboutToShow.connect(lambda: act.setChecked(self.store.on_top()))
+        return act
+
+    def _set_on_top(self, enable):
+        self.store.set_on_top(enable)
+        self.view.set_on_top(enable)
+
     # ---------- one tray icon per URL ----------
 
     def make_url_tray(self, url):
@@ -528,6 +645,7 @@ class WebTray:
         menu.addAction(f"About {APP_TITLE}", self.show_about)
         menu.addSeparator()
         self._autostart_action(menu)
+        self._on_top_action(menu)
         menu.addAction("Quit", self.app.quit)
 
         tray.activated.connect(
@@ -653,7 +771,7 @@ class WebTray:
                 tray.hide()
                 tray.deleteLater()
                 if self.view.current_url == url:
-                    self.view.hide()
+                    hide_window(self.view)
         for url in urls:
             if url not in self.url_trays:
                 self.url_trays[url] = self.make_url_tray(url)
@@ -694,18 +812,37 @@ def available_area(screen):
 
 
 def popup_menu(menu):
-    """Show a tray context menu below the panel (at the icon's bottom edge),
-    placed identically on every Qt version.
+    """Show a tray context menu at the panel's inner edge (below a top
+    panel, above a bottom one), placed identically on every Qt version
+    and always fully on screen.
 
     Qt 6.10 reports the screen's top strut (Cinnamon panel) in physical
     pixels (2x: 74 px -> 74 logical) and clamps popup menus to it, so the
     menu lands at twice the panel height. popup() at the panel edge is
     clamped there, move() is not: pop up, then move to the same target —
     which is a no-op on correct Qt versions.
+
+    Which side the panel is on comes from the strut insets of
+    available_area() (already HiDPI-corrected). The menu's target is its
+    top-left corner, so a bottom panel anchors the menu's bottom edge at
+    the panel's top edge; x is clamped to the available area so an icon
+    at the screen's right edge does not push the menu off screen.
     """
     pos = QCursor.pos()
-    strut = available_area(QApplication.primaryScreen()).y()   # panel edge
-    target = QPoint(pos.x(), max(pos.y(), strut))
+    screen = QApplication.screenAt(pos) or QApplication.primaryScreen()
+    area = available_area(screen)
+    full = screen.geometry()
+    top_strut = area.top() - full.top()
+    bottom_strut = full.bottom() - area.bottom()
+    size = menu.sizeHint()
+    if bottom_strut > top_strut:
+        y = area.bottom() + 1 - size.height()   # panel at the bottom: open up
+    else:
+        y = max(pos.y(), area.top())            # panel at the top: open down
+    y = max(y, area.top())
+    x = min(pos.x(), area.right() + 1 - size.width())
+    x = max(x, area.left())
+    target = QPoint(x, y)
     menu.popup(target)
     menu.move(target)
 
