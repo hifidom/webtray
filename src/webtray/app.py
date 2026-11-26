@@ -812,36 +812,39 @@ def available_area(screen):
 
 
 def popup_menu(menu):
-    """Show a tray context menu at the panel's inner edge (below a top
-    panel, above a bottom one), placed identically on every Qt version
-    and always fully on screen.
+    """Show a tray context menu unfolding into the screen: it opens below
+    the panel when the click is in the screen's upper half and above it
+    when the click is in the lower half, placed identically on every Qt
+    version.
 
-    Qt 6.10 reports the screen's top strut (Cinnamon panel) in physical
+    Qt 6.10 reports the screen's strut (Cinnamon panel) in physical
     pixels (2x: 74 px -> 74 logical) and clamps popup menus to it, so the
     menu lands at twice the panel height. popup() at the panel edge is
     clamped there, move() is not: pop up, then move to the same target —
     which is a no-op on correct Qt versions.
 
-    Which side the panel is on comes from the strut insets of
-    available_area() (already HiDPI-corrected). The menu's target is its
-    top-left corner, so a bottom panel anchors the menu's bottom edge at
-    the panel's top edge; x is clamped to the available area so an icon
-    at the screen's right edge does not push the menu off screen.
+    The click side decides, not the workarea: a Cinnamon panel is a
+    compositor actor with no X11 strut window, and on HiDPI its bottom
+    panel is published as a top inset (Qt 6.10.2, 2x: avail starts 64 px
+    below the top edge, the bottom edge free) — a strut-based side check
+    reads such a panel as a top one and unfolds the menu below the
+    screen, out of reach. The right-click happens on the panel, so the
+    cursor knows its side. The target is the menu's top-left corner:
+    opening up puts its bottom edge at the cursor; x/y are clamped to
+    the available area so an icon at a screen edge cannot push the menu
+    off screen.
     """
     pos = QCursor.pos()
     screen = QApplication.screenAt(pos) or QApplication.primaryScreen()
     area = available_area(screen)
     full = screen.geometry()
-    top_strut = area.top() - full.top()
-    bottom_strut = full.bottom() - area.bottom()
     size = menu.sizeHint()
-    if bottom_strut > top_strut:
-        y = area.bottom() + 1 - size.height()   # panel at the bottom: open up
+    if pos.y() > full.center().y():
+        y = pos.y() - size.height()            # panel at the bottom: open up
     else:
-        y = max(pos.y(), area.top())            # panel at the top: open down
-    y = max(y, area.top())
-    x = min(pos.x(), area.right() + 1 - size.width())
-    x = max(x, area.left())
+        y = max(pos.y(), area.top())           # panel at the top: open down
+    y = min(max(y, area.top()), area.bottom() + 1 - size.height())
+    x = min(max(pos.x(), area.left()), area.right() + 1 - size.width())
     target = QPoint(x, y)
     menu.popup(target)
     menu.move(target)
