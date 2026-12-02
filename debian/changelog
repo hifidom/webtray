@@ -1,3 +1,13 @@
+webtray (1.0.1) trixie; urgency=medium
+
+  * Fixed:
+    * F5 and Ctrl+R reload the page again: Qt WebEngine consumed both
+      keys inside the web page, so the reload shortcut never fired
+      while the page had focus. They now use the application shortcut
+      context and are active only while the window is visible.
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Wed, 02 Dec 2026 01:21:53 +0100
+
 webtray (1.0.0) trixie; urgency=medium
 
   * Initial release:
