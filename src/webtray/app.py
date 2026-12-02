@@ -286,7 +286,14 @@ def hide_window(view):
 
 
 def setup_shortcuts(view, on_refresh=None):
-    """Zoom and window shortcuts (shown in the About dialog)."""
+    """Zoom and window shortcuts (shown in the About dialog).
+
+    F5 and Ctrl+R need the application shortcut context: Qt WebEngine
+    consumes those two keys inside the web page, so the window's own
+    shortcut context never sees them and the reload never fires. The
+    application context is consulted before the web page gets the key.
+    They are enabled only while the window is visible, so an F5 typed
+    into the app's dialogs while its page is hidden does nothing."""
 
     def zoom_by(factor):
         view.setZoomFactor(min(max(view.zoomFactor() * factor, 0.25), 5.0))
@@ -300,11 +307,33 @@ def setup_shortcuts(view, on_refresh=None):
         (standard_key("ZoomIn", "Ctrl++"), lambda: zoom_by(1.1)),
         (standard_key("ZoomOut", "Ctrl+-"), lambda: zoom_by(1 / 1.1)),
         (standard_key("ZoomReset", "Ctrl+0"), lambda: view.setZoomFactor(1.0)),
-        (standard_key("Refresh", "F5"), do_refresh),
-        (QKeySequence("Ctrl+R"), do_refresh),
         (QKeySequence("Ctrl+W"), lambda: hide_window(view)),
         (QKeySequence("Ctrl+F4"), lambda: hide_window(view)),
     ]
+    reload_shortcuts = []
+    # F5 is listed explicitly: QKeySequence.StandardKey.Refresh resolves to
+    # Ctrl+R on Linux, so the F5 half of "F5 / Ctrl+R" needs its own entry
+    seen_seq = set()
+    for seq in (standard_key("Refresh", "F5"), QKeySequence("Ctrl+R"),
+                QKeySequence(Qt.Key.Key_F5)):
+        text = seq.toString()
+        if text in seen_seq:
+            continue
+        seen_seq.add(text)
+        sc = QShortcut(seq, view)
+        sc.setContext(Qt.ApplicationShortcut)
+        sc.activated.connect(do_refresh)
+        reload_shortcuts.append(sc)
+
+    def on_visibility(visible):
+        for sc in reload_shortcuts:
+            sc.setEnabled(visible)
+
+    # QWebEngineView is not a QWidget and has no visibility signal of its
+    # own; the page's visibleChanged follows the window's show and hide
+    view.page().visibleChanged.connect(on_visibility)
+    on_visibility(view.isVisible())
+
     for seq, handler in shortcuts:
         sc = QShortcut(seq, view)
         sc.activated.connect(handler)

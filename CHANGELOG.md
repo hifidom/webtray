@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- F5 and Ctrl+R reload the page again: Qt WebEngine consumed both keys
+  inside the web page, so the reload shortcut never fired while the
+  page had focus. They now use the application shortcut context and are
+  active only while the window is visible.
+
 ## [1.0.0] - 2026-11-16
 
 Initial release.
