@@ -264,6 +264,35 @@ systemctl --user mask plasma-kded6.service plasma-xdg-desktop-portal-kde.service
 claim on this Plasma version — the mask did. Nothing to do for KDE/Plasma
 users: there plasmashell is the watcher's host and the icon shows up.)
 
+### Aborted start: "QRhiGles2: Failed to create context"
+
+Observed on an X11 session (Cinnamon, Qt 6.10) right after an `apt upgrade`:
+the process dies at once, printing the render-hardware, ANGLE and Chromium
+ozone lines and then `Aborted (core dumped)`.
+
+```text
+QRhiGles2: Failed to create temporary context
+ANGLE Display::initialize error 12289: Could not create a backing OpenGL context.
+GLOzone not found for unknown
+```
+
+On X11 OpenGL contexts come from the GLX extension of the running X server
+(the DRI driver lives inside it), so a session whose driver state no longer
+matches the libraries on disk fails context creation for every new client —
+until the session restarts. A reboot "fixes" it only because it restarts
+the display server; logging out and in again does the same in seconds.
+
+WebTray survives that state instead of dying: before Qt starts, a short-lived
+probe child asks the session for a GL context; when it cannot create one,
+WebTray starts with software rendering (a notice goes to stderr). Every
+later start probes again, so GPU rendering returns by itself after the
+next login.
+
+- No reboot needed: log out and in again — that restarts the display
+  server, the reboot is only its crude form.
+- Overrides: `WEBTRAY_GL=software` (always software, no probe),
+  `WEBTRAY_GL=gpu` (never fall back — the abort above on GL-less sessions).
+
 ## Development notes
 
 - `src/webtray/app.py` — main application, tray icons, window, shortcuts

@@ -7,7 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-02
+
+## [1.0.3] - 2026-12-02
+
+### Fixed
+
+- Survives upgrades performed by a systemd service (the dsc8 updater):
+  the package postinst now starts WebTray via `systemd-run --user` (the
+  user's slice) instead of `setsid` — a `setsid` child stays inside the
+  cgroup of the service that ran apt, and systemd kills it when that
+  service exits; WebTray "ended itself" right after such upgrades.
+  `setsid` remains as the fallback for non-systemd environments.
+
+## [1.0.2] - 2026-12-02
+
 ## [1.0.1] - 2026-12-02
+
+### Added
+
+- Survives a graphical session that cannot create an OpenGL context: a
+  startup probe switches WebTray to software rendering when GL context
+  creation fails (observed on X11 right after an `apt upgrade`, where
+  WebTray aborted with "QRhiGles2: Failed to create context"); GPU
+  rendering returns by itself after the next login. `WEBTRAY_GL=software|gpu`
+  overrides the probe.
 
 ### Fixed
 

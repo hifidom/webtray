@@ -18,7 +18,7 @@ Each configured URL gets its own tray icon (with the site's favicon);
 clicking it opens/hides the page in a single shared browser window.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.3"
 
 APP_NAME = "webtray"        # identifier used in paths (config, data, cache)
 APP_TITLE = "WebTray"       # name shown in the user interface

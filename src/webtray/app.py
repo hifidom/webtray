@@ -58,7 +58,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from . import APP_NAME, APP_TITLE, about, favicons
+from . import APP_NAME, APP_TITLE, about, favicons, glcheck
 from . import store as settings_store
 from .config import ConfigDialog
 
@@ -463,7 +463,6 @@ class WebTray:
         self.view = self._make_view()
         self.nam = QNetworkAccessManager(app)
 
-        urls = self.get_urls()
         self.view.setWindowTitle(APP_TITLE)   # until a page's title arrives
 
         self._probe_engine()
@@ -1527,7 +1526,12 @@ def quiet_web_engine():
 
 
 def main():
+    if glcheck.GL_PROBE_FLAG in sys.argv[1:]:
+        return glcheck.probe_main()
     quiet_web_engine()
+    # Rendering mode first: QApplication reads the variables the probe
+    # may set, and QtWebEngine aborts (not raises) on a GL-less session.
+    glcheck.ensure_working_gl()
     app = QApplication(sys.argv)
 
     # Single instance first: a second start (postinst + autostart + manual)

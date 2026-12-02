@@ -1,5 +1,37 @@
+webtray (1.0.4) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Wed, 02 Dec 2026 11:22:41 +0100
+
+webtray (1.0.3) trixie; urgency=medium
+
+  * Fixed:
+    * Survives upgrades run by a systemd service (the dsc8 updater):
+      the postinst now hands WebTray to systemd-run --user (the user's
+      slice) instead of setsid — a setsid child stays in the cgroup of
+      the service that ran apt, and systemd SIGKILLs it when that
+      service exits, which made WebTray "end itself" right after such
+      upgrades; setsid remains as the fallback for non-systemd
+      environments.
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Wed, 02 Dec 2026 11:25:00 +0100
+
+webtray (1.0.2) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Wed, 02 Dec 2026 11:00:40 +0100
+
 webtray (1.0.1) trixie; urgency=medium
 
+  * Added:
+    * Survives a session that cannot create an OpenGL context: a probe
+      at startup switches QtWebEngine to software rendering when GL
+      context creation fails (observed on X11 after an apt upgrade,
+      where the app aborted with "QRhiGles2: Failed to create
+      context"); GPU rendering returns by itself once the session is
+      healthy again. WEBTRAY_GL=software/gpu/auto overrides the probe.
   * Fixed:
     * F5 and Ctrl+R reload the page again: Qt WebEngine consumed both
       keys inside the web page, so the reload shortcut never fired

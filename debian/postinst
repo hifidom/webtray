@@ -67,7 +67,23 @@ EOF
             [ -f "$xauth" ] || xauth=$(ls -1 "$rt"/.mutter-Xwaylandauth.* 2>/dev/null | head -1)
             [ "$stype" = wayland ] || [ -f "$xauth" ] || exit 0
             command -v runuser >/dev/null 2>&1 || exit 0
+            # systemd-run --user, not plain setsid: apt often runs inside a
+            # systemd service (the dsc8 updater unit), and a setsid child
+            # stays in the unit's cgroup — systemd SIGKILLs WebTray when
+            # the service that ran apt exits, which is why WebTray
+            # "ended itself" after such upgrades. systemd-run --user
+            # places it in the user's slice, independent of the calling
+            # service. setsid only as the fallback for non-systemd
+            # environments, where it has always worked.
             runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" \
+                PATH=/usr/local/bin:/usr/bin:/bin DISPLAY="$display" XAUTHORITY="$xauth" \
+                XDG_RUNTIME_DIR="$rt" XDG_SESSION_TYPE="$stype" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+                systemd-run --user --quiet --collect \
+                    --setenv=DISPLAY="$display" --setenv=XAUTHORITY="$xauth" \
+                    --setenv=XDG_SESSION_TYPE="$stype" \
+                    /usr/bin/webtray >/dev/null 2>&1 \
+            || runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" \
                 PATH=/usr/local/bin:/usr/bin:/bin DISPLAY="$display" XAUTHORITY="$xauth" \
                 XDG_RUNTIME_DIR="$rt" XDG_SESSION_TYPE="$stype" \
                 DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
