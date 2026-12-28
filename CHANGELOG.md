@@ -7,6 +7,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-28
+
+### Added
+
+- Documentation with screenshots in `docs/`, in English and German; the README
+  is now a short overview. `tools/screenshots.py` takes the pictures again.
+- `tools/readme-preview.sh` shows the READMEs and the documentation the way
+  GitHub shows them.
+
+### Fixed
+
+- Pages can use the clipboard again: QtWebEngine asks the app for a
+  feature permission before a page may write to the clipboard (since Qt 6.8
+  `featurePermissionRequested`), and an unanswered request leaves the page's
+  `navigator.clipboard` promise pending forever — a page's "Copy" button
+  copied nothing while its own success notice showed. The clipboard is now
+  granted to the origin of the page's own URL, and every other permission
+  question is answered with a denial instead of left open.
+- Downloads from a page arrive in the Downloads folder: QtWebEngine cancels
+  every download the profile does not accept, so a page's "Download" button
+  did nothing.
+
+## [1.0.15] - 2026-12-27
+
+## [1.0.14] - 2026-12-27
+
+### Fixed
+
+- Right-click context menu position and usability on HiDPI: the menu
+  opened with its top edge at the icon's vertical center (Qt 6.10
+  reports the panel strut in logical pixels in some setups and in
+  physical ones in others; the assumed division halved the panel height
+  to the icon center), so a release below the center activated the
+  first item. The inset is now matched against `_NET_WORKAREA` (the
+  physical truth), and the menu opens below the icon; the popup also
+  waits for the button's release (Qt's XEmbed tray reports the right
+  click on the press, and a menu popped up then grabs the pointer),
+  with a short delay where no X11 forwarding carries the release
+  (SNI hosts, Wayland).
+- Cached favicons survive a start without internet: any network error
+  deleted the icon cached from Google's favicon service. It is now
+  dropped only when the service answers that it has none (HTTP 404/410).
+
+### Added
+
+- Per-URL "Reload the page when opening it" (URL editor): when off,
+  opening the page from the tray shows the loaded page as it stands —
+  WebEngine keeps the window's page while hidden, so there is no reload
+  and no flicker; F5 reloads by hand on every page. Stored per URL
+  (default: reload, as before).
+
+### Fixed
+
+- Tray icon order: the panel embeds every new icon left of the ones it
+  knows, so the icons appeared in reverse order to the URL list; they
+  are now created in reverse and read left to right like the list.
+
+## [1.0.13] - 2026-12-25
+
+### Added
+
+- One window per page: every page opens in its own QtWebEngine window,
+  pages stay open side by side, and a tray icon shows/hides its own
+  window — other pages stay as they are. Geometry, zoom, title, window
+  icon and shortcuts follow the window; F5 reloads the focused one;
+  "Keep window on top" applies to all windows, and removing a URL
+  closes its window. `webtray close` without a URL now hides all open
+  windows; with a URL only that page's window.
+
+## [1.0.11] - 2026-12-25
+
+## [1.0.9] - 2026-12-25
+
+## [1.0.7] - 2026-12-25
+
+## [1.0.5] - 2026-12-25
+
+### Added
+
+- Command-line control of the running instance: `webtray open <url>`,
+  `webtray close [url]` and `webtray toggle [url]` hand their command
+  to the running WebTray over the single-instance socket — show, hide
+  or toggle a page from a script, with exactly the tray icon's
+  semantics for the same URL (a bare host name gets `https://` in
+  front). A URL configured nowhere opens ephemerally: no tray icon,
+  no window record, nothing stored. Exit codes: 0 delivered, 1 when
+  WebTray is not running, 2 on a usage error; `webtray` without
+  arguments keeps toggling as before. The commands are also listed in
+  the About dialog.
+
+### Changed
+
+- `./build-deb.sh` bumps the last version digit before each build: a
+  new `debian/changelog` entry and `webtray.__version__` are written
+  to match (they were out of sync since 1.0.4), a failed build rolls
+  the bump back, and `--no-bump` builds the version as committed.
+
+### Fixed
+
+- Pages on one host behind different ports get their own favicons:
+  the icon cache and the XApp window icon are keyed by host **and
+  port** (`127.0.0.1` and `127.0.0.1:8888` showed the same tray icon —
+  the last fetched favicon won for both). Pages on their port use
+  their own declared icons; the Google fallback only answers for
+  plain hosts, so it is not asked for port pages.
+- The declared SVG only fills tray sizes when it shares the rasters'
+  design: a page that redirects into another app's UI declares that
+  app's SVG, and the per-size merging put it into the tray size of
+  the first page — both trays then showed the same icon. The SVG is
+  compared at 32 px and dropped when the designs differ (normal
+  sites, whose ICO and SVG match, keep the sharp SVG filling).
+
 ## [1.0.4] - 2026-12-02
 
 ## [1.0.3] - 2026-12-02

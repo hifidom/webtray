@@ -12,9 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Favicon fetching and caching — one set of cached icons per host.
+"""Favicon fetching and caching — one set of cached icons per host and port.
 
-Sources, all cached per host in the favicon cache directory:
+Sources, all cached per host+port in the favicon cache directory
+(sites on one host behind different ports serve their own icons, so
+the port is part of the cache key — the default ports keep the plain
+host name and with it the existing cache files):
 
 - ``<host>.ico``       /favicon.ico as served (every embedded size)
 - ``<host>.site.png``  /favicon.ico when the server sends another format
@@ -48,6 +51,19 @@ RENDER_SIZES = (16, 20, 22, 24, 28, 32, 36, 40, 44, 48, 56, 64, 74, 96, 128, 192
 GOOD_ICON = 64
 MAX_HTML = 1 << 20          # scan at most the first MiB of the page
 MAX_ICON = 4 << 20          # ignore icon files larger than this
+
+
+def icon_key(url_str):
+    """Cache key of a page: the host, plus the port when it is not the
+    scheme's default. Two services on one host (127.0.0.1 and
+    127.0.0.1:8888) declare their own icons — keying by host alone gave
+    both trays the same favicon. '' for URLs without a host."""
+    url = QUrl(url_str)
+    host = url.host()
+    if not host:
+        return ""
+    port = url.port()
+    return f"{host}:{port}" if port != -1 else host
 
 
 # ---------- building the QIcon from the cache ----------
@@ -93,6 +109,28 @@ def _render_svg(path, side):
     return QImage() if img.isNull() else _square(img)
 
 
+def _design_mismatch(a, b, max_diff=0.4):
+    """True when a and b, compared at 32x32, differ in over 40 % of the
+    pixels. Sites declare their SVG next to their favicon.ico — one
+    design — and the SVG may then fill the tray sizes no raster has 1:1.
+    A page that redirects into another app's UI declares that app's SVG
+    next to its own favicon.ico: mixing it in made two pages' tray icons
+    identical (measured: 80's ICO vs the redirected app's SVG differed in
+    94 % of the 32 px pixels). Mismatched designs must not mix."""
+    if a.isNull() or b.isNull():
+        return True
+    a = a.scaled(32, 32)
+    b = b.scaled(32, 32)
+    differing = 0
+    for y in range(32):
+        for x in range(32):
+            pa, pb = a.pixelColor(x, y), b.pixelColor(x, y)
+            if (abs(pa.red() - pb.red()) + abs(pa.green() - pb.green())
+                    + abs(pa.blue() - pb.blue())) > 60:
+                differing += 1
+    return differing / 1024.0 > max_diff
+
+
 def icon_from_files(cache_dir, host):
     """Build a QIcon from every cached format of the host.
 
@@ -107,7 +145,13 @@ def icon_from_files(cache_dir, host):
             for img in _raster_images(path):
                 by_size.setdefault(img.width(), img)
     svg = os.path.join(cache_dir, host + ".svg")
-    if os.path.isfile(svg):
+    svg_ok = os.path.isfile(svg)
+    if svg_ok and by_size:
+        # the SVG joins the icon only when it shares the rasters' design —
+        # see _design_mismatch
+        ref = min(by_size, key=lambda side: abs(side - 32))
+        svg_ok = not _design_mismatch(by_size[ref], _render_svg(svg, 32))
+    if svg_ok:
         for side in RENDER_SIZES:
             if side not in by_size:
                 img = _render_svg(svg, side)
@@ -194,8 +238,12 @@ class _Candidates:
 
 # ---------- network ----------
 
-def _get(nam, url, done, limit=MAX_ICON):
-    """GET url; done(data, final_url) — data is None on errors/HTTP >= 400."""
+def _get(nam, url, done, limit=MAX_ICON, missing=None):
+    """GET url; done(data, final_url) — data is None on errors/HTTP >= 400.
+
+    missing() is called first when the server definitely has nothing
+    there (HTTP 404/410). Network failures and temporary refusals (429,
+    5xx, ...) say nothing about the icon and only give data None."""
     req = QNetworkRequest(QUrl(url))
     req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                      QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
@@ -210,6 +258,8 @@ def _get(nam, url, done, limit=MAX_ICON):
         data = bytes(reply.read(limit).data()) if ok else b""
         final = reply.url()
         reply.deleteLater()
+        if missing is not None and status in (404, 410):
+            missing()
         done(data or None, final)
 
     reply.finished.connect(on_finished)
@@ -233,15 +283,17 @@ def fetch(url_str, nam, cache_dir, on_ready, force=False):
     .best.png with a smaller newly declared icon; by default a smaller
     raster never displaces a larger cached one.
     """
-    host = QUrl(url_str).host()
-    if not host:
+    url = QUrl(url_str)
+    host = url.host()
+    key = icon_key(url_str)
+    if not key:
         return
 
     def path(suffix):
-        return os.path.join(cache_dir, host + suffix)
+        return os.path.join(cache_dir, key + suffix)
 
     def deliver():
-        icon = icon_from_files(cache_dir, host)
+        icon = icon_from_files(cache_dir, key)
         if not icon.isNull():
             on_ready(icon)
 
@@ -270,20 +322,26 @@ def fetch(url_str, nam, cache_dir, on_ready, force=False):
     _get(nam, url_str.rstrip("/") + "/favicon.ico", on_ico)
 
     # Google's service: 404 + a 16 px globe for hosts it cannot reach
-    # (intranet names) — that placeholder must not shadow the real icons
+    # (intranet names) — that placeholder must not shadow the real icons.
+    # It only knows a host on its default scheme, so a page behind its own
+    # port gets no guessed root-domain icon.
+    def on_google_missing():
+        if os.path.isfile(path(".png")):
+            os.remove(path(".png"))
+            deliver()
+
     def on_google(data, _final):
         if not data:
-            if os.path.isfile(path(".png")):
-                os.remove(path(".png"))
-                deliver()
-            return
+            return      # offline or a server hiccup: keep the cached icon
         pix = QPixmap()
         if pix.loadFromData(data) and not pix.isNull() and pix.width() > 16:
             os.makedirs(cache_dir, exist_ok=True)
             pix.save(path(".png"))
             deliver()
 
-    _get(nam, "https://www.google.com/s2/favicons?domain=" + host + "&sz=256", on_google)
+    if url.port() == -1:
+        _get(nam, "https://www.google.com/s2/favicons?domain=" + host + "&sz=256",
+             on_google, missing=on_google_missing)
 
     # the icons the page itself declares
     cands = _Candidates()

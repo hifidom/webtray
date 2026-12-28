@@ -14,11 +14,11 @@
 
 """Configuration dialog: manage the URL list — add, edit, remove, reorder.
 
-The URL editor is the only place that sets the optional per-URL title and
-icon file; the tray menus only open pages. Both are stored per URL in the
-JSON settings (store.py), so every per-URL data — icon, title, geometry,
-zoom — is one entry that follows the URL on rename and goes when it is
-removed.
+The URL editor is the only place that sets the optional per-URL title, icon
+file and reload choice; the tray menus only open pages. All of them are
+stored per URL in the JSON settings (store.py), so every per-URL data —
+icon, title, reload, geometry, zoom — is one entry that follows the URL on
+rename and goes when it is removed.
 """
 
 import os
@@ -26,6 +26,7 @@ import os
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -106,6 +107,14 @@ class UrlEditor(QDialog):
         icon_row.addWidget(none_btn)
         form.addRow("Icon", self._wrap(icon_row))
 
+        self.reload_check = QCheckBox("Reload the page when opening it", self)
+        self.reload_check.setToolTip(
+            "Off: opening the page shows the loaded page as it stands — no\n"
+            "reload, no flicker (a session stays logged in). F5 reloads\n"
+            "the page by hand, on every page.")
+        self.reload_check.setChecked(self.store.reload_for(url))
+        form.addRow("", self.reload_check)
+
         lay.addLayout(form)
 
         buttons = QHBoxLayout()
@@ -149,14 +158,16 @@ class UrlEditor(QDialog):
         self.icon_edit.setText("")
 
     def apply(self):
-        """Store title and icon for the address in the fields; returns the
-        normalized URL ('' = nothing typed). An empty field clears the
-        entry, so the page's own title resp. its favicon is used again."""
+        """Store title, icon and the reload choice for the address in the
+        fields; returns the normalized URL ('' = nothing typed). An empty
+        field clears the entry, so the page's own title resp. its favicon
+        is used again."""
         url = normalize(self.url_edit.text())
         if not url:
             return ""
         self.store.set_title(url, self.title_edit.text())
         self.store.set_icon(url, self.icon_edit.text())
+        self.store.set_reload(url, self.reload_check.isChecked())
         return url
 
     def accept(self):

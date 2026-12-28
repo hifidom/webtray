@@ -54,12 +54,15 @@ jobs:
       - name: Shortcut runtime smoke test (headless)
         env:
           QT_QPA_PLATFORM: offscreen
+          # no web page is loaded here, and the runner may block the sandbox
+          QTWEBENGINE_DISABLE_SANDBOX: "1"
         run: >
           python -c "import sys;
-          from PySide6.QtWidgets import QApplication, QWidget;
+          from PySide6.QtWidgets import QApplication;
+          from PySide6.QtWebEngineWidgets import QWebEngineView;
           app = QApplication(sys.argv);
           from webtray.app import setup_shortcuts;
-          setup_shortcuts(QWidget());
+          setup_shortcuts(QWebEngineView());
           print('shortcuts OK')"
 
   deb-build:

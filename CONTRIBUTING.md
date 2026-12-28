@@ -4,7 +4,12 @@ Thanks for your interest in improving WebTray!
 
 ## Ground rules
 
-- All user interface text, menus, code comments and documentation are in **English**.
+- All user interface text, menus and code comments are in **English**. The
+  documentation is in English and German: update `README.md` and `README.de.md`,
+  `docs/en/` and `docs/de/` together.
+- If a change alters what the screenshots show, take them again (see
+  [Screenshots](docs/en/development.md#screenshots)). Pictures and examples never
+  contain private data; the demo library in them is invented.
 - Keep the app lightweight: it is a tray launcher, not a full browser.
   No tabs, no address bar, no browser chrome — new features should fit that idea.
 - By submitting a pull request You agree that Your contribution is licensed
@@ -31,7 +36,7 @@ webtray          # or: python -m webtray
 Lint:
 
 ```bash
-ruff check src
+ruff check src tools
 ```
 
 ## Project layout
@@ -46,6 +51,9 @@ src/webtray/
   about.py       About dialog
 tools/
   make_icons.py  regenerates the PNG icon set
+  screenshots.py takes the pictures in docs/images
+docs/
+  en/, de/       the documentation, images/ its screenshots
 assets/
   logo.svg       master logo, webtray.desktop  desktop entry
 ```

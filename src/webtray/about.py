@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""About dialog: version, web engine, storage locations and shortcuts."""
+"""About dialog: version, web engine, storage locations, shortcuts and commands."""
 
 import os
 import re
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from . import APP_TITLE, __version__
 
-AUTHOR = "Dieter Steinwedel"
+AUTHOR = "Dieter Steinwedel"  # private-ok
 COPYRIGHT = f"© 2026 {AUTHOR}"
 LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
 
@@ -40,6 +40,15 @@ MOUSE_ACTIONS = [
     ("Right-click tray icon", "Open the tray menu"),
     ("Hover tray icon", "Show page name, URL and favicon while the pointer is on the icon (tooltip, own hover note on XEmbed trays)"),
     ("Tray menu: Configure URLs…", "Add / edit a page: URL, and optional title and icon"),
+]
+
+COMMANDS = [
+    ("<code>webtray open &lt;url&gt;</code>",
+     "Show a page — also a URL configured nowhere (opens ephemerally)"),
+    ("<code>webtray close [url]</code>",
+     "Hide all page windows; with a URL: only that page's window"),
+    ("<code>webtray toggle [url]</code>",
+     "Show / hide, exactly like clicking the page's tray icon"),
 ]
 
 
@@ -70,6 +79,8 @@ def about_html(store, engine_info):
         f"<table cellpadding='2'>{_rows(SHORTCUTS)}</table>"
         "<p><b>Tray icon</b></p>"
         f"<table cellpadding='2'>{_rows(MOUSE_ACTIONS)}</table>"
+        "<p><b>Command line</b> (controls the running instance)</p>"
+        f"<table cellpadding='2'>{_rows(COMMANDS)}</table>"
         f"<p><b>Web engine:</b> {_engine_line(engine_info)}<br>"
         f"<b>Qt:</b> {qVersion()} (PySide6 {PySide6.__version__})</p>"
         f"<p><b>Settings:</b> {store.path}<br>"

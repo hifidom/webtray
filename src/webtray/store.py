@@ -1,3 +1,17 @@
+# Copyright 2026 Dieter Steinwedel
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # SPDX-License-Identifier: Apache-2.0
 """Settings of WebTray, stored as one readable JSON file.
 
@@ -13,6 +27,7 @@
         {
           "url": "https://example.org",
           "title": "Example", "icon": "/home/me/icon.png",
+          "reload": false,
           "x": 100, "y": 100, "width": 1200, "height": 800,
           "maximized": false, "zoom": 1.1
         },
@@ -24,8 +39,9 @@ One entry per configured URL, in the configured order — the URL is part of
 the entry, so the data is never stored twice. Window positions are plain
 rectangles, so the file can be read and edited in any editor. Everything an
 entry does not need is left out: no title key means "follow the page title",
-no geometry key means "use the global window", and an entry reduced to its
-URL is just a configured page without its own data.
+no geometry key means "use the global window", no reload key means "reload
+on open", and an entry reduced to its URL is just a configured page without
+its own data.
 
 Writes are atomic — a temp file in the same directory, fsync, os.replace —
 so a crash while saving leaves the previous file intact. A file that
@@ -59,7 +75,7 @@ INI_GEO_KEY = "geo/"
 INI_ZOOM_KEY = "zoom/"
 
 GEOMETRY_KEYS = ("x", "y", "width", "height")
-SITE_DATA_KEYS = (*GEOMETRY_KEYS, "maximized", "zoom", "title", "icon")
+SITE_DATA_KEYS = (*GEOMETRY_KEYS, "maximized", "zoom", "title", "icon", "reload")
 
 
 def config_dir():
@@ -253,6 +269,10 @@ class Store:
             value = entry.get(key)
             if isinstance(value, str) and value.strip():
                 out[key] = value.strip()
+        # reload: only False is stored (the default is to reload, like
+        # every version before this key), an unusable value is dropped
+        if entry.get("reload") is False:
+            out["reload"] = False
         zoom = zoom_value(entry.get("zoom"))
         if zoom is not None:
             out["zoom"] = zoom
@@ -370,6 +390,14 @@ class Store:
         path = value.strip() if isinstance(value, str) else ""
         return path if path and os.path.isfile(path) else ""
 
+    def reload_for(self, url):
+        """Reload the page when its window opens (icon click, CLI open):
+        stored per URL, the default is true — like every version before
+        this setting. False keeps the loaded page (no reload, no
+        flicker); F5 reloads by hand either way."""
+        value = self.site(url).get("reload", True)
+        return value if isinstance(value, bool) else True
+
     def window(self):
         """Global window entry ({} when nothing was stored)."""
         entry = self.data.get("window")
@@ -430,8 +458,20 @@ class Store:
         """'' removes the custom icon (the site's favicon is used)."""
         self._set_field(url, "icon", (path or "").strip())
 
+    def set_reload(self, url, enable):
+        """Reload on open, per URL: true is the default and leaves no key,
+        false is stored and keeps the page on open (F5 reloads by hand)."""
+        if not url:
+            return
+        entry = self._ensure_site(url)
+        if enable:
+            entry.pop("reload", None)
+        else:
+            entry["reload"] = False
+        self.save()
+
     def save_window(self, widget, zoom):
-        """Store the size, position and zoom of the shared window."""
+        """Store the size, position and zoom of a page window."""
         self._update_window({**geometry_of(widget), "zoom": zoom})
 
     def save_site_window(self, url, widget, zoom):

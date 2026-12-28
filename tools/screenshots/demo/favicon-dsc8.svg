@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- App-Icon "DSC8 Control": "h" aus dem hifidom-Font, darueber zwei Kreisboegen als Funksignal. -->
+  <defs>
+    <!-- diagonal in Richtung des Signals; Weiss auf der hellsten Stelle 4,08 : 1 (WCAG 2) -->
+    <linearGradient id="bg" x1="0" y1="40" x2="40" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1a3d66"/>
+      <stop offset="1" stop-color="#1e8a99"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="7.9375" fill="url(#bg)"/>
+  <!-- h: Rand oben = unten = links = 6.724 -->
+  <path fill="#fff" transform="matrix(0.92276931,0,0,0.92276931,0.52910003,5.1042)" d="m 15.866731,11.057488 q 2.505274,0 4.588867,1.091406 2.083594,1.066602 3.299024,3.075781 1.240234,2.00918 1.240234,4.7625 V 30.529167 H 20.827669 V 19.987175 q 0,-2.058789 -1.463477,-3.497461 -1.438672,-1.463476 -3.497461,-1.463476 -2.058789,0 -3.522265,1.463476 -1.463477,1.438672 -1.463477,3.497461 v 2.083594 8.458398 H 6.7138018 V 22.070769 19.987175 1.7557301 H 10.880989 V 12.917839 q 0.173633,-0.09922 0.347266,-0.223242 0.942578,-0.669726 1.984375,-1.141015 1.041797,-0.496094 2.654101,-0.496094 z"/>
+  <!-- Boegen konzentrisch zur h-Schulter (Mitte 15.661/23.287), Spalt zum h 3.90, zwischen den Boegen 3.20 -->
+  <g fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
+    <path d="M 28.3885,20.2493 A 13.085,13.085 0 0 0 20.8902,11.2923"/>
+    <path d="M 33.9328,18.926 A 18.785,18.785 0 0 0 23.168,6.0672"/>
+  </g>
+</svg>

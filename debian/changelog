@@ -1,3 +1,96 @@
+webtray (1.0.16) trixie; urgency=medium
+
+  * Added:
+    * Documentation with screenshots in `docs/`, in English and German; the README is now a short overview. `tools/screenshots.py` takes the pictures again.
+    * `tools/readme-preview.sh` shows the READMEs and the documentation the way GitHub shows them.
+  * Fixed:
+    * Pages can use the clipboard again: QtWebEngine asks the app for a feature permission before a page may write to the clipboard (since Qt 6.8 `featurePermissionRequested`), and an unanswered request leaves the page's `navigator.clipboard` promise pending forever — a page's "Copy" button copied nothing while its own success notice showed. The clipboard is now granted to the origin of the page's own URL, and every other permission question is answered with a denial instead of left open.
+    * Downloads from a page arrive in the Downloads folder: QtWebEngine cancels every download the profile does not accept, so a page's "Download" button did nothing.
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Mon, 28 Dec 2026 01:52:02 +0100
+
+webtray (1.0.15) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Sun, 27 Dec 2026 20:07:48 +0100
+
+webtray (1.0.14) trixie; urgency=medium
+
+  * Added:
+    * Per-URL "Reload the page when opening it" (URL editor): when off,
+      opening the page from the tray shows the loaded page as it stands,
+      without a reload; F5 reloads by hand on every page. Default:
+      reload, as before.
+  * Fixed:
+    * Right-click context menu on HiDPI: the menu opens below the icon
+      instead of at its vertical center (the panel inset is matched
+      against _NET_WORKAREA), and it waits for the button's release, so
+      the release no longer activates the first item.
+    * Tray icon order: the icons read left to right like the URL list
+      instead of in reverse.
+    * Cached favicons survive a start without internet: the icon from
+      Google's favicon service is only dropped when the service answers
+      that it has none (HTTP 404/410).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Sun, 27 Dec 2026 20:00:00 +0100
+
+webtray (1.0.13) trixie; urgency=medium
+
+  * Added:
+    * One window per page: every page opens in its own QtWebEngine window, pages stay open side by side, and a tray icon shows/hides its own window — other pages stay as they are. Geometry, zoom, title, window icon and shortcuts follow the window; F5 reloads the focused one; "Keep window on top" applies to all windows, and removing a URL closes its window. `webtray close` without a URL now hides all open windows; with a URL only that page's window.
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 22:08:02 +0100
+
+webtray (1.0.12) trixie; urgency=medium
+
+  * Development build (version bumped by build-deb.sh).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:55:13 +0100
+
+webtray (1.0.11) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:43:39 +0100
+
+webtray (1.0.10) trixie; urgency=medium
+
+  * Development build (version bumped by build-deb.sh).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:41:39 +0100
+
+webtray (1.0.9) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:37:10 +0100
+
+webtray (1.0.8) trixie; urgency=medium
+
+  * Development build (version bumped by build-deb.sh).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:36:04 +0100
+
+webtray (1.0.7) trixie; urgency=medium
+
+  * Beta build
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:23:52 +0100
+
+webtray (1.0.6) trixie; urgency=medium
+
+  * Development build (version bumped by build-deb.sh).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:23:00 +0100
+
+webtray (1.0.5) trixie; urgency=medium
+
+  * Added:
+    * Command-line control of the running instance: `webtray open <url>`, `webtray close [url]` and `webtray toggle [url]` hand their command to the running WebTray over the single-instance socket — show, hide or toggle a page from a script, with exactly the tray icon's semantics for the same URL (a bare host name gets `https://` in front). A URL configured nowhere opens ephemerally: no tray icon, no window record, nothing stored. Exit codes: 0 delivered, 1 when WebTray is not running, 2 on a usage error; `webtray` without arguments keeps toggling as before.
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Fri, 25 Dec 2026 18:05:41 +0100
+
 webtray (1.0.4) trixie; urgency=medium
 
   * Beta build

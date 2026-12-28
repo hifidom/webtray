@@ -11,7 +11,7 @@ requires-python = ">=3.9"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [
-  { name = "Dieter Steinwedel" },
+  { name = "Dieter Steinwedel" },  # private-ok
 ]
 keywords = ["tray", "system-tray", "browser", "webapp", "qt", "pyside6", "linux"]
 classifiers = [

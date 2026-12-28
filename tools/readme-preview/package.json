@@ -1,0 +1,9 @@
+{
+  "name": "webtray-readme-preview",
+  "private": true,
+  "description": "Stylesheet of the README preview (tools/readme-preview.sh)",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "github-markdown-css": "5.9.0"
+  }
+}

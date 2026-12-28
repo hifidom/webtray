@@ -18,6 +18,11 @@
 #
 #   ./build-deb.sh                     dpkg-buildpackage -us -uc -b
 #   ./build-deb.sh -tc                 extra flags go to dpkg-buildpackage
+#   ./build-deb.sh --no-bump           build the committed version as is
+#
+# Before each build the last digit of the version is bumped: a new
+# debian/changelog entry and webtray.__version__ are written to match,
+# and a failed build rolls both back, so no version is ever skipped.
 #
 # The results (webtray_*_all.deb, .changes, .buildinfo) land in pkg-out/.
 
@@ -66,7 +71,7 @@ fi
 # skip the check when building as root (containers, CI).
 if [[ "$(id -u)" != "0" ]]; then
   targets=()
-  for dir in debian build .pybuild; do
+  for dir in debian build .pybuild src/webtray.egg-info; do
     if [[ -d "$dir" ]]; then
       targets+=("$dir")
     fi
@@ -79,18 +84,93 @@ if [[ "$(id -u)" != "0" ]]; then
   fi
   if [[ -n "$foreign" ]]; then
     echo "build-deb.sh: $foreign belongs to root — a sudo build left it behind." >&2
-    echo "  sudo chown -R '$(id -un)' debian build .pybuild" >&2
+    echo "  sudo chown -R '$(id -un)' ${targets[*]}" >&2
     exit 1
   fi
 fi
 
-# the version comes from debian/changelog — read it, never change it
+# The version comes from debian/changelog. A fresh build bumps the last
+# digit first, so every built .deb has its own version: a new changelog
+# entry (deb format, python3 stdlib — no devscripts dependency) and the
+# webtray.__version__ that the app and About dialog show are written to
+# match. The bump stays in the working tree (commit it to keep it); a
+# failed build rolls both files back, so no version number is skipped.
+# --no-bump builds the version as it is (rebuilds, CI, bisecting).
+bump_last_digit() {
+  local v="$1"
+  if [[ "$v" =~ ^([0-9]+(\.[0-9]+)*)\.([0-9]+)$ ]]; then
+    printf '%s.%s\n' "${BASH_REMATCH[1]}" "$(( ${BASH_REMATCH[3]} + 1 ))"
+  elif [[ "$v" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$(( v + 1 ))"
+  else
+    return 1                  # epoch, epochs, ~, +dfsg, … — bump by hand
+  fi
+}
+
+no_bump=""
+forward=()
+for a in "$@"; do
+  if [[ "$a" == "--no-bump" ]]; then no_bump=1; else forward+=("$a"); fi
+done
+
 version="$(dpkg-parsechangelog -S Version 2>/dev/null || echo '?')"
 
-echo "==> building webtray $version (unsigned, binary only)"
-
-# -b: binary only, no source files; -us -uc: do not sign .changes/.buildinfo
-dpkg-buildpackage -us -uc -b "$@"
+if [[ -z "$no_bump" ]]; then
+  if ! bumped="$(bump_last_digit "$version")"; then
+    echo "build-deb.sh: version '$version' is not plain N[.N…].N — bump debian/changelog by hand." >&2
+    exit 1
+  fi
+  backup="$(mktemp -d)"
+  cp debian/changelog "$backup/changelog"
+  cp src/webtray/__init__.py "$backup/init.py"
+  python3 - "$bumped" <<'PYEOF'
+import re, sys
+from email.utils import formatdate
+new, note = sys.argv[1], "Development build (version bumped by build-deb.sh)."
+text = open("debian/changelog", encoding="utf-8").read()
+head = re.search(r"^(\S+) \(\S+\) ([^;]+);", text, re.M)
+trailer = re.search(r"^ -- (.*)  \S.*$", text, re.M)
+if not head or not trailer:
+    sys.exit("build-deb.sh: debian/changelog head/trailer not found")
+pkg, dist = head.groups()
+maint = trailer.group(1).rsplit("  ", 1)[0]
+entry = (f"{pkg} ({new}) {dist}; urgency=medium\n\n"
+         f"  * {note}\n\n"
+         f" -- {maint}  {formatdate(localtime=True)}\n\n")
+open("debian/changelog", "w", encoding="utf-8").write(entry + text)
+PYEOF
+  python3 - "$bumped" <<'PYEOF'
+import re, sys
+path = "src/webtray/__init__.py"
+src = open(path, encoding="utf-8").read()
+out, n = re.subn(r'(?m)^__version__ = ".*"$', f'__version__ = "{sys.argv[1]}"', src)
+if n != 1:
+    sys.exit("build-deb.sh: __version__ line not found in src/webtray/__init__.py")
+open(path, "w", encoding="utf-8").write(out)
+PYEOF
+  if [[ "$(dpkg-parsechangelog -S Version)" != "$bumped" ]]; then
+    cp "$backup/changelog" debian/changelog
+    cp "$backup/init.py" src/webtray/__init__.py
+    rm -rf "$backup"
+    echo "build-deb.sh: the bumped changelog does not parse — kept $version." >&2
+    exit 1
+  fi
+  echo "==> version $version -> $bumped (changelog entry + __version__; a failed build rolls back)"
+  version="$bumped"
+  echo "==> building webtray $version (unsigned, binary only)"
+  if ! dpkg-buildpackage -us -uc -b ${forward[@]+"${forward[@]}"}; then
+    cp "$backup/changelog" debian/changelog
+    cp "$backup/init.py" src/webtray/__init__.py
+    rm -rf "$backup"
+    echo "build-deb.sh: build failed — version rolled back." >&2
+    exit 1
+  fi
+  rm -rf "$backup"
+else
+  echo "==> version $version (no bump)"
+  echo "==> building webtray $version (unsigned, binary only)"
+  dpkg-buildpackage -us -uc -b ${forward[@]+"${forward[@]}"}
+fi
 
 # dpkg-buildpackage writes next to the tree; collect it as the CI job does
 mkdir -p "$OUT"
