@@ -68,7 +68,7 @@ A right click on any tray icon opens the menu. It is the same for all icons:
 *Configure URLs* lists your pages. *Add* and *Edit* open the editor; a
 double-click on an entry does too. *Up* and *Down* change the order, which is also
 the order of the tray icons. Finish with *Close* so that the changes to the list
-take effect.
+take effect. `Esc` or the window's ✕ discards them.
 
 If you remove a page, its window closes, and its title, icon and window size are
 forgotten.
@@ -116,7 +116,10 @@ webtray close [url]     # hide all windows, or only that page's window
 webtray toggle [url]    # show or hide, like a click on the tray icon
 ```
 
-`https://` may be left out here, too. A page that is not configured opens just for
+`https://` may be left out here, too. A command reaches the window of a
+configured page even when you write its URL differently, for example with
+the default port spelled out, a `/` at the end, or a bare host name for a
+page configured as `http://`. A page that is not configured opens just for
 this once: it gets no tray icon, and nothing about it is written to the settings.
 
 ### For advanced users

@@ -16,8 +16,8 @@
 
 Sources, all cached per host+port in the favicon cache directory
 (sites on one host behind different ports serve their own icons, so
-the port is part of the cache key — the default ports keep the plain
-host name and with it the existing cache files):
+the port is part of the cache key — a URL without a port keeps the
+plain host name and with it the existing cache files):
 
 - ``<host>.ico``       /favicon.ico as served (every embedded size)
 - ``<host>.site.png``  /favicon.ico when the server sends another format
@@ -54,8 +54,9 @@ MAX_ICON = 4 << 20          # ignore icon files larger than this
 
 
 def icon_key(url_str):
-    """Cache key of a page: the host, plus the port when it is not the
-    scheme's default. Two services on one host (127.0.0.1 and
+    """Cache key of a page: the host, plus the port when the URL names
+    one (a default port spelled out counts too: http://host:80 has the
+    key "host:80", http://host has "host"). Two services on one host (127.0.0.1 and
     127.0.0.1:8888) declare their own icons — keying by host alone gave
     both trays the same favicon. '' for URLs without a host."""
     url = QUrl(url_str)

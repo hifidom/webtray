@@ -53,6 +53,7 @@ you edit it, as the program writes its own state to the file when it quits.
 | `on_top` | *Keep window on top*, for all page windows |
 | `window` | size, position and zoom for pages without their own |
 | `sites` | the pages in the order of the tray icons |
+| `file_sites` | size, position and zoom of the pages from [URL files](#url-files) |
 
 Each entry in `sites` needs only its `url`. Title, icon, window and zoom are added
 when they differ from the default, and so is `"reload": false` for a page that is

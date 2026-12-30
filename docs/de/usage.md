@@ -70,7 +70,8 @@ Symbolen gleich:
 *Configure URLs* listet deine Seiten auf. *Add* (hinzufügen) und *Edit*
 (bearbeiten) öffnen den Editor, ein Doppelklick auf einen Eintrag ebenso. *Up* und
 *Down* ändern die Reihenfolge, die auch für die Tray-Symbole gilt. Verlasse den
-Dialog mit *Close*, damit die Änderungen an der Liste wirksam werden.
+Dialog mit *Close*, damit die Änderungen an der Liste wirksam werden. `Esc` oder
+das ✕ des Fensters verwirft sie.
 
 Entfernst du eine Seite mit *Remove*, schließt sich ihr Fenster, und Titel, Symbol
 und Fenstergröße werden vergessen.
@@ -120,7 +121,10 @@ webtray close [url]     # alle Fenster ausblenden oder nur das dieser Seite
 webtray toggle [url]    # zeigen oder ausblenden, wie ein Klick auf das Symbol
 ```
 
-Auch hier kannst du `https://` weglassen. Eine nicht eingerichtete Seite öffnet
+Auch hier kannst du `https://` weglassen. Ein Befehl erreicht das Fenster einer
+eingerichteten Seite auch in anderer Schreibweise, zum Beispiel mit
+ausgeschriebenem Standard-Port, mit `/` am Ende oder mit nacktem Rechnernamen bei
+einer als `http://` eingerichteten Seite. Eine nicht eingerichtete Seite öffnet
 sich nur für dieses eine Mal: Sie bekommt kein Tray-Symbol, und in den
 Einstellungen wird nichts über sie gespeichert.
 

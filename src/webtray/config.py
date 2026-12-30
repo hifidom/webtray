@@ -57,11 +57,13 @@ class UrlEditor(QDialog):
 
     Empty title/icon mean "follow the page": the page's own title and the
     site's favicon. apply() stores them for the address in the fields.
+    taken = the addresses of the other entries, which this one cannot get.
     """
 
-    def __init__(self, store, url, parent=None):
+    def __init__(self, store, url, parent=None, taken=()):
         super().__init__(parent)
         self.store = store
+        self.taken = set(taken)
         self.setWindowTitle("Add URL" if not url else "Edit URL")
         self.setMinimumWidth(480)
         lay = QVBoxLayout(self)
@@ -171,9 +173,14 @@ class UrlEditor(QDialog):
         return url
 
     def accept(self):
-        """Only accept with a URL — an empty field edits nothing."""
-        if not normalize(self.url_edit.text()):
-            QMessageBox.warning(self, self.windowTitle(), "Please enter a URL.")
+        """Only accept with a URL — an empty field edits nothing — that no
+        other entry has: apply() would overwrite that entry's data."""
+        url = normalize(self.url_edit.text())
+        problem = ("Please enter a URL." if not url
+                   else "This URL is already in the list." if url in self.taken
+                   else "")
+        if problem:
+            QMessageBox.warning(self, self.windowTitle(), problem)
             self.url_edit.setFocus()
             return
         super().accept()
@@ -183,7 +190,9 @@ class ConfigDialog(QDialog):
     """Manage the list of URLs shown as tray icons.
 
     The list shows each entry with its optional title and custom icon, so
-    the settings state is visible; Add/Edit open the URL editor.
+    the settings state is visible; Add/Edit open the URL editor. The store
+    is a draft (Store.draft): the caller takes it over when the dialog is
+    accepted, and every other way out discards the changes.
     """
 
     def __init__(self, urls, store, parent=None):
@@ -253,7 +262,7 @@ class ConfigDialog(QDialog):
         self.list.setCurrentItem(item)
 
     def add(self):
-        dlg = UrlEditor(self.store, "", self)
+        dlg = UrlEditor(self.store, "", self, taken=self.urls())
         if dlg.exec():
             url = dlg.apply()
             if url:
@@ -265,7 +274,8 @@ class ConfigDialog(QDialog):
         if not item:
             return
         old = item.data(Qt.ItemDataRole.UserRole)
-        dlg = UrlEditor(self.store, old, self)
+        dlg = UrlEditor(self.store, old, self,
+                        taken=[url for url in self.urls() if url != old])
         if dlg.exec():
             new = dlg.apply()
             if not new:
@@ -279,15 +289,7 @@ class ConfigDialog(QDialog):
             self.refresh_buttons()
 
     def remove(self):
-        selected = self.list.selectedItems()
-        if len(selected) > 1:
-            answer = QMessageBox.question(
-                self, "Remove URLs", f"Really remove {len(selected)} URLs?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-        for item in selected:
+        for item in self.list.selectedItems():     # one at most (SingleSelection)
             self.store.drop_sites([item.data(Qt.ItemDataRole.UserRole)])
             self.list.takeItem(self.list.row(item))
         self.refresh_buttons()

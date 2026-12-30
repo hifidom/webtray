@@ -53,6 +53,7 @@ WebTray vorher, denn das Programm schreibt beim Beenden seinen Stand in die Date
 | `on_top` | *Keep window on top*, für alle Seitenfenster |
 | `window` | Größe, Position und Zoom für Seiten ohne eigene Werte |
 | `sites` | die Seiten in der Reihenfolge der Tray-Symbole |
+| `file_sites` | Größe, Position und Zoom der Seiten aus [URL-Dateien](#url-dateien) |
 
 Ein Eintrag in `sites` braucht nur seine `url`. Titel, Symbol, Fenster und Zoom
 kommen hinzu, wenn sie vom Standard abweichen, ebenso `"reload": false` für eine

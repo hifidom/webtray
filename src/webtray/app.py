@@ -97,8 +97,8 @@ def load_app_icon():
         half = size // 2
         if size % 2 == 0 and half not in ICON_SIZES and os.path.isfile(path):
             add_dpr2(path)
-    if icon.isNull() and os.path.isfile("icon.png"):
-        icon = QIcon("icon.png")
+    if icon.isNull() and os.path.isfile(os.path.join(ICON_DIR, "icon.png")):
+        icon = QIcon(os.path.join(ICON_DIR, "icon.png"))
     return icon
 
 
@@ -138,6 +138,15 @@ def origin_key(url):
     if port < 0:
         port = 443 if url.scheme() == "https" else 80
     return url.scheme().lower(), url.host().lower(), port
+
+
+def page_key(url_str):
+    """A page as a comparable key: the origin (see origin_key) plus path
+    and query, so 127.0.0.1:8080 and 127.0.0.1:9090 stay apart. A URL
+    without a path asks for the root ("/"), and the fragment is a scroll
+    position within a page, not a page of its own."""
+    url = QUrl(url_str)
+    return origin_key(url) + (url.path() or "/", url.query())
 
 
 _X11_DISPLAY = None           # False once opening failed (no X11, no xlib)
@@ -439,19 +448,24 @@ def read_url_file(path):
     return None
 
 
-def file_url_entries():
-    """url -> path of the URL files in urls_dir(); hidden files, backups
-    and temp files are ignored."""
+def url_files():
+    """Paths of the drop-in files in urls_dir(), with or without a usable
+    URL; hidden files, backups and temp files are ignored."""
     d = urls_dir()
-    entries = {}
     try:
         names = sorted(os.listdir(d))
     except OSError:
-        return entries
-    for name in names:
-        if name.startswith(".") or name.endswith((".tmp", ".bak", ".swp", "~")):
-            continue
-        path = os.path.join(d, name)
+        return []
+    paths = [os.path.join(d, name) for name in names
+             if not name.startswith(".")
+             and not name.endswith((".tmp", ".bak", ".swp", "~"))]
+    return [path for path in paths if os.path.isfile(path)]
+
+
+def file_url_entries():
+    """url -> path of the drop-in files that contain a URL."""
+    entries = {}
+    for path in url_files():
         url = read_url_file(path)
         if url:
             entries[url] = path
@@ -730,15 +744,15 @@ class WebTray:
         self.store.set_urls(urls)
 
     def open_config(self):
-        old = self.get_urls()
-        dlg = ConfigDialog(old, self.store)
+        draft = self.store.draft()      # discarded unless the dialog is accepted
+        dlg = ConfigDialog(self.get_urls(), draft)
         if dlg.exec():
-            new = dlg.urls()
             # title, icon, geometry and zoom of removed URLs (and of the old
-            # address of a rename) must go too — the dialog moves the window
-            # data of a renamed URL to its new address
-            self.store.drop_sites([url for url in old if url not in new])
-            self.set_urls(new)
+            # address of a rename) must go too: set_urls keeps the entries of
+            # the listed URLs only — the dialog moves the window data of a
+            # renamed URL to its new address
+            self.store.adopt_sites(draft)
+            self.set_urls(dlg.urls())
             self.rebuild_url_trays()
             self.refresh_window_title()
             for url, view in self.views.items():
@@ -834,16 +848,44 @@ class WebTray:
             else:
                 self.open_config()
 
+    def match_url(self, url, host_only=False):
+        """The configured URL a CLI argument means, so one page keeps one
+        window: the exact one, else the configured URL of the same page
+        written differently (the scheme's default port spelled out, the
+        root as a bare "/"), and for a host typed without a scheme also
+        the http:// page normalize() made an https:// URL of — compared
+        as an http:// URL, so its default port is 80 there. What
+        matches no configured page stays as it is: an ephemeral page."""
+        urls = self.all_urls()
+        if url in urls:
+            return url
+        candidates = [url]
+        if host_only and url.startswith("https://"):
+            candidates.append("http://" + url[len("https://"):])
+        for candidate in candidates:
+            key = page_key(candidate)
+            for u in urls:
+                if page_key(u) == key:
+                    return u
+        return url
+
     def handle_command(self, text):
         """One CLI command line from the single-instance socket
         (webtray open/close/toggle, see run_cli). The URL argument is
         normalized exactly like in the configuration dialog, so a command
-        matches the tray's URL ("example.org" = "https://example.org").
-        "activate" and the legacy bare second start keep toggling the
-        last page; unknown commands are ignored."""
+        matches the tray's URL ("example.org" = "https://example.org"),
+        and match_url maps it onto the configured URL of its page, so a
+        page written differently (default port, bare "/", the host of an
+        http page) reaches the window that shows it. "activate" and the
+        legacy bare second start keep toggling the last page; unknown
+        commands are ignored."""
         parts = text.strip().split(maxsplit=1)
         cmd = parts[0] if parts else ""
-        arg = normalize(parts[1]) if len(parts) > 1 else ""
+        raw = parts[1] if len(parts) > 1 else ""
+        arg = ""
+        if raw:
+            # a host typed without scheme: normalize's "https://" is a guess
+            arg = self.match_url(normalize(raw), host_only="://" not in raw)
         if cmd in ("", "activate"):
             self.toggle_last()
         elif cmd == "open" and arg:
@@ -906,7 +948,8 @@ class WebTray:
 
     def make_url_tray(self, url):
         tray = QSystemTrayIcon(self.base_icon)
-        tray.setToolTip(self.tray_tooltip(url))
+        view = self.views.get(url)       # a rebuild keeps the known page title
+        tray.setToolTip(self.tray_tooltip(url, view.title() if view else ""))
         menu = QMenu()
         menu.addAction("Configure URLs...", self.open_config)
         menu.addAction(f"About {APP_TITLE}", self.show_about)
@@ -933,7 +976,8 @@ class WebTray:
         return self.store.icon_path(url)
 
     def apply_tray_icon(self, tray, icon):
-        if not icon.isNull():
+        # a favicon can arrive after a rebuild deleted the tray it was for
+        if not icon.isNull() and shiboken6.isValid(tray):
             tray.setIcon(icon)
             self.tray_painter.set_icon(tray, icon)
 
@@ -1001,6 +1045,8 @@ class WebTray:
         """Cached favicon for the window of its page; from now on the
         page's own small icon (iconChanged) must not shrink it back."""
         view = view if view is not None else self.views.get(url)
+        if view is not None and not shiboken6.isValid(view):
+            return                  # the window closed during the fetch
         if view is not None and view.current_url == url and not icon.isNull():
             view.setWindowIcon(icon)
             view._win_icon_source = "fetched"
@@ -1103,6 +1149,7 @@ class WebTray:
         # (ephemeral CLI windows are not the configuration's to close)
         for url, view in list(self.views.items()):
             if not view.ephemeral and url not in urls:
+                view.ephemeral = True       # its own data is gone, keep it so
                 view.remember_geometry()
                 view.hide()
                 view.deleteLater()
@@ -1135,7 +1182,11 @@ class WebTray:
 
     def _sync_file_urls(self):
         """Rescan the urls dir: add trays for new URLs, drop trays of
-        removed files (their windows close too), refresh the watches."""
+        removed files (their windows close too), refresh the watches.
+
+        New URLs rebuild all trays: the panel embeds a new icon left of
+        the ones it knows, so adding only the new ones would put them in
+        another order than the next start does (see rebuild_url_trays)."""
         os.makedirs(urls_dir(), exist_ok=True)
         urls = self.all_urls()
         for url in list(self.url_trays):
@@ -1145,22 +1196,27 @@ class WebTray:
                 tray.deleteLater()
                 view = self.views.pop(url, None)
                 if view is not None:
+                    view.ephemeral = True   # its own data goes with the file
                     view.remember_geometry()
                     view.hide()
                     view.deleteLater()
                     if self._last_view is view:
                         self._last_view = None
-        for url in urls:
-            if url not in self.url_trays:
-                self.url_trays[url] = self.make_url_tray(url)
-        self.sync_main_tray()
+        if any(url not in self.url_trays for url in urls):
+            self.rebuild_url_trays()
+        else:
+            self.sync_main_tray()
+        self.store.keep_file_sites(self.file_urls)
         self._register_watches()
 
     def _register_watches(self):
+        """Watch the urls dir and every drop-in file in it — also those
+        without a tray of their own (URL configured too, or none yet):
+        an edit in place changes the file only, not the directory."""
         d = urls_dir()
         if d not in self.watcher.directories():
             self.watcher.addPath(d)
-        desired = set(self.file_urls.values())
+        desired = set(url_files())
         current = set(self.watcher.files())
         if current - desired:
             self.watcher.removePaths(sorted(current - desired))
@@ -1528,8 +1584,11 @@ class TrayPixelPainter(QAbstractNativeEventFilter):
                 # drawable.Drawable(d, …) lacks allocate_resource_id, so
                 # create_gc() raised and the overlay never painted
                 win = d.create_resource_object("window", wid)
-                win.put_image(win.create_gc(), 0, 0, w, h, X.ZPixmap,
-                              depth, 0, data)
+                gc = win.create_gc()
+                try:
+                    win.put_image(gc, 0, 0, w, h, X.ZPixmap, depth, 0, data)
+                finally:
+                    gc.free()       # python-xlib never frees it on its own
                 if dbg:
                     print(f"tray overlay: painted {hex(wid)} {w}x{h} "
                           f"depth {depth} name {name!r}",
@@ -1780,7 +1839,10 @@ def run_cli(argv):
     Exit codes: 0 delivered, 1 no instance running, 2 usage."""
     cmd = argv[1]
     args = argv[2:]
-    if (cmd == "open" and not args) or len(args) > 1:
+    # an empty argument (a script's unset variable) is no URL: without it
+    # "close" would mean every window
+    if ((cmd == "open" and not args) or len(args) > 1
+            or any(not arg.strip() for arg in args)):
         print(f"usage: webtray {cmd} [url]", file=sys.stderr)
         return 2
     line = f"{cmd} {args[0]}" if args else cmd
@@ -1810,14 +1872,14 @@ def system_font():
         name = raw.strip().strip("'").strip()
         if not name:
             continue
-        # "Sans 11" style: trailing number is points (<= 20) or pixels (> 20),
-        # per the GNOME font-name convention (Qt6 fromString no longer parses it)
-        m = re.fullmatch(r"(.+?)\s+(\d+(?:[.,]\d+)?)", name)
+        # "Sans 11" style (Pango font names): the trailing number is points,
+        # with "px" behind it pixels (Qt6 fromString no longer parses it)
+        m = re.fullmatch(r"(.+?)\s+(\d+(?:[.,]\d+)?)(px)?", name)
         font = QFont(m.group(1) if m else name)
         if m:
             size = float(m.group(2).replace(",", "."))
-            if size > 20:
-                font.setPixelSize(int(size))
+            if m.group(3):
+                font.setPixelSize(max(1, round(size)))
             else:
                 font.setPointSizeF(size)
         try:
@@ -1827,6 +1889,7 @@ def system_font():
             scale = float(raw.strip().strip("'"))
         except (FileNotFoundError, OSError, subprocess.TimeoutExpired, ValueError):
             scale = 1.0
+        # the desktop scales points only, a size in pixels is absolute
         if font.pointSizeF() > 0 and scale != 1.0:
             font.setPointSizeF(font.pointSizeF() * scale)
         return font

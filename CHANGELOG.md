@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Leaving *Configure URLs* with Esc or the window's close button discards the
+  changes. Before, added, renamed and removed pages were already saved.
+- A page removed or renamed in *Configure URLs* stays gone when its window had
+  been open. Before, it was back without its title on the next start.
+- Pages of drop-in URL files no longer become configured pages once their
+  window was used, so they disappear with their file. Their window size,
+  position and zoom are stored apart, in `file_sites`. Pages that an earlier
+  version took over this way have to be removed once in *Configure URLs*.
+- Adding a page that is already in the list, or renaming a page to one, is
+  refused with a message. Before, it cleared the title and icon of the
+  existing page.
+- `webtray open/close/toggle <host>` also finds a page configured as
+  `http://<host>` without a port. Before, only an explicit port matched.
+- `webtray open/close/toggle ""` is a usage error (exit code 2). Before,
+  `close ""` hid every window.
+- A desktop font larger than 20 points is no longer taken for a size in
+  pixels: it has the right size and follows the desktop's text scaling.
+- Trays of drop-in URL files added at runtime get the same order as after a
+  restart.
+- Editing a drop-in URL file in place is noticed also when its URL is
+  configured as well, or when the file had no URL before.
+- The tray icon overlay frees its X11 graphics contexts; every repaint left
+  one behind in the X server.
+- No more tracebacks on the console when a favicon arrives after its tray
+  icon or window is gone.
+- The app icon's fallback file is looked up in the package, not in the current
+  directory.
+
+## [1.0.17] - 2026-12-30
+
+### Fixed
+
+- `webtray open/close/toggle <url>` finds the window of a configured page
+  written differently: the command argument is matched by host, port (the
+  scheme's default expanded), path and query, and a host typed without a
+  scheme also matches the page's own scheme. Before, the CLI argument was
+  compared to the window list by exact string, so
+  `webtray toggle 127.0.0.1:8080` opened a second window over the page
+  configured as `http://127.0.0.1:8080` (normalize() made an `https://`
+  URL of it).
+
 ## [1.0.16] - 2026-12-28
 
 ### Added

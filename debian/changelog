@@ -1,3 +1,10 @@
+webtray (1.0.17) trixie; urgency=medium
+
+  * Fixed:
+    * `webtray open/close/toggle <url>` finds the window of a configured page written differently: the command argument is matched by host, port (the scheme's default expanded), path and query, and a host typed without a scheme also matches the page's own scheme. Before, the CLI argument was compared to the window list by exact string, so `webtray toggle 127.0.0.1:8080` opened a second window over the page configured as `http://127.0.0.1:8080` (normalize() made an `https://` URL of it).
+
+ -- Dieter Steinwedel <deb@hifidom.com>  Wed, 30 Dec 2026 12:31:51 +0100
+
 webtray (1.0.16) trixie; urgency=medium
 
   * Added:

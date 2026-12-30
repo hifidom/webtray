@@ -32,6 +32,11 @@
           "maximized": false, "zoom": 1.1
         },
         {"url": "https://just-configured.example"}
+      ],
+      "file_sites": [
+        {"url": "https://drop-in.example",
+         "x": 100, "y": 100, "width": 1200, "height": 800,
+         "maximized": false, "zoom": 1.0}
       ]
     }
 
@@ -41,7 +46,9 @@ rectangles, so the file can be read and edited in any editor. Everything an
 entry does not need is left out: no title key means "follow the page title",
 no geometry key means "use the global window", no reload key means "reload
 on open", and an entry reduced to its URL is just a configured page without
-its own data.
+its own data. "file_sites" has the window data of pages from drop-in URL
+files (the urls dir): they are not configured, so they must not be in
+"sites", and their entries go when the file does.
 
 Writes are atomic — a temp file in the same directory, fsync, os.replace —
 so a crash while saving leaves the previous file intact. A file that
@@ -57,6 +64,7 @@ _migrate_ini() reads the INI once, converts the blobs into rectangles
 writes the JSON file and deletes the INI.
 """
 
+import copy
 import json
 import os
 
@@ -177,7 +185,7 @@ def _split_urls(raw):
 
 def _empty():
     """The data of a fresh, unconfigured store."""
-    return {"version": VERSION, "sites": []}
+    return {"version": VERSION, "sites": [], "file_sites": []}
 
 
 class Store:
@@ -235,9 +243,13 @@ class Store:
                                {"url": url, **(raw if isinstance(raw, dict) else {})})
             for url, raw in sites.items():
                 self._add_site(out, seen, {"url": url, **(raw if isinstance(raw, dict) else {})})
+        file_sites = data.get("file_sites")
+        if isinstance(file_sites, list):
+            for raw in file_sites:
+                self._add_site(out, seen, raw, "file_sites")
         return out
 
-    def _add_site(self, out, seen, raw):
+    def _add_site(self, out, seen, raw, key="sites"):
         """One site entry of a loaded file, usable fields only; a URL
         without its own data becomes a bare {"url": ...} entry."""
         if not isinstance(raw, dict):
@@ -249,7 +261,7 @@ class Store:
         if url in seen:
             return                                    # duplicates: first wins
         seen.add(url)
-        out["sites"].append({"url": url, **self._clean_fields(raw)})
+        out[key].append({"url": url, **self._clean_fields(raw)})
 
     @staticmethod
     def _clean_fields(entry):
@@ -302,6 +314,19 @@ class Store:
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
+
+    # ---------- editing copy (configuration dialog) ----------
+
+    def draft(self):
+        """A copy the configuration dialog edits: nothing of it reaches
+        this store or the file until adopt_sites() takes it over, so
+        leaving the dialog with Esc or its close button discards it."""
+        return _Draft(self)
+
+    def adopt_sites(self, draft):
+        """Take over the site entries of a draft and save them."""
+        self.data["sites"] = copy.deepcopy(draft.sites())
+        self.save()
 
     # ---------- the old QSettings file ----------
 
@@ -375,9 +400,15 @@ class Store:
         return self._sites()
 
     def site(self, url):
-        """Stored entry of one URL ({} when there is nothing)."""
+        """Stored entry of one URL — configured or of a drop-in file —
+        ({} when there is nothing)."""
         i = self._index(url)
-        return self._sites()[i] if i is not None else {}
+        if i is not None:
+            return self._sites()[i]
+        for entry in self.data["file_sites"]:
+            if entry["url"] == url:
+                return entry
+        return {}
 
     def title(self, url):
         """Custom title of a URL ('' = follow the page's own title)."""
@@ -475,9 +506,30 @@ class Store:
         self._update_window({**geometry_of(widget), "zoom": zoom})
 
     def save_site_window(self, url, widget, zoom):
-        """Store the size, position and zoom for one URL."""
-        if url:
-            self._update_site(url, {**geometry_of(widget), "zoom": zoom})
+        """Store the size, position and zoom for one URL. One that is not
+        configured (a drop-in file's page) goes to "file_sites": an entry
+        in "sites" would make it a configured page on the next start."""
+        if not url:
+            return
+        entry = self.site(url)
+        if not entry:
+            entry = {"url": url}
+            self.data["file_sites"].append(entry)
+        fields = {**geometry_of(widget), "zoom": zoom}
+        clean = self._clean_fields({**entry,
+                                    **{k: v for k, v in fields.items() if v is not None}})
+        entry.clear()
+        entry["url"] = url
+        entry.update(clean)
+        self.save()
+
+    def keep_file_sites(self, urls):
+        """Forget the window data of drop-in pages that are not in urls
+        (their file is gone, or the page is configured now)."""
+        kept = [entry for entry in self.data["file_sites"] if entry["url"] in urls]
+        if len(kept) != len(self.data["file_sites"]):
+            self.data["file_sites"] = kept
+            self.save()
 
     def move_site(self, old, new):
         """Give a renamed URL the stored window data of the old address
@@ -546,16 +598,17 @@ class Store:
             self.data["window"] = clean
         self.save()
 
-    def _update_site(self, url, fields):
-        if not url:
-            return
-        entry = self._ensure_site(url)
-        clean = self._clean_fields({**entry,
-                                    **{k: v for k, v in fields.items() if v is not None}})
-        entry.clear()
-        entry["url"] = url
-        entry.update(clean)
-        self.save()
+
+class _Draft(Store):
+    """Editing copy of a store's data (Store.draft): save() writes nothing."""
+
+    def __init__(self, store):
+        self.path = store.path
+        self.corrupt = store.corrupt
+        self.data = copy.deepcopy(store.data)
+
+    def save(self):
+        pass
 
 
 __all__ = ["Store", "FILE_NAME", "INI_NAME", "VERSION",
